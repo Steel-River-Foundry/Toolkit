@@ -1,6 +1,6 @@
 /* Offline cache for the app. VERSION is stamped by the build each release:
    a changed VERSION is what tells phones an update is available. */
-const VERSION = 'toolkit-20261209-022528';
+const VERSION = 'toolkit-20261209-023711';
 const CACHE = 'app-' + VERSION;
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
