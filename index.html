@@ -7055,6 +7055,180 @@ function plCountersHtml(){
   const sw = switchTab;
   switchTab = function(tab){ const was = activeTab; sw(tab); if(tab==='eplc'){ if(was==='eplc') plOpen(null); else renderPlc(); } else if(plTimer){ clearInterval(plTimer); plTimer=null; } };
 })();
+/* ===== Contact Steel River (Toolkit only; Dustin 2026-12-09) =====
+   Details from steelriverfoundry.com/contact (checked 2026-12-09). Edit here. */
+const SR_CONTACT = {
+  name:'Steel River Foundry', tagline:'Forging the industrial workforce',
+  street:'4237 County Road 312B', city:'Cleburne, TX 76031',
+  phone:'407.869.9970', tel:'+14078699970', tollfree:'800.654.5640', telTf:'+18006545640',
+  web:'https://steelriverfoundry.com/', webLabel:'steelriverfoundry.com', contactUrl:'https://steelriverfoundry.com/contact/'
+};
+function srContactOpen(){
+  let ov = document.getElementById('sr-contact');
+  if(!ov){
+    const c = SR_CONTACT, logo = document.querySelector('header .brand-logo').src;
+    const maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.name+', '+c.street+', '+c.city);
+    const ext = ' target="_blank" rel="noopener"';
+    ov = document.createElement('div'); ov.id = 'sr-contact';
+    ov.innerHTML = '<div class="src-sheet" role="dialog" aria-label="Contact Steel River Foundry">'
+      + '<button class="src-x" onclick="srContactClose()" aria-label="Close">✕</button>'
+      + '<div class="src-logo"><img src="'+logo+'" alt="Steel River Foundry"></div>'
+      + '<div class="src-name">'+c.name+'</div><div class="src-tag">'+c.tagline+'</div>'
+      + '<div class="src-row"><span>Address</span><a href="'+maps+'"'+ext+'>'+c.street+'<br>'+c.city+'</a></div>'
+      + '<div class="src-row"><span>Phone</span><a href="tel:'+c.tel+'">'+c.phone+'</a></div>'
+      + '<div class="src-row"><span>Toll free</span><a href="tel:'+c.telTf+'">'+c.tollfree+'</a></div>'
+      + '<div class="src-row"><span>Web</span><a href="'+c.web+'"'+ext+'>'+c.webLabel+'</a></div>'
+      + '<a class="src-btn primary" href="'+c.contactUrl+'"'+ext+'>Contact us</a>'
+      + '<div class="src-btns"><a class="src-btn" href="tel:'+c.telTf+'">Call</a><a class="src-btn" href="'+maps+'"'+ext+'>Directions</a></div>'
+      + '</div>';
+    ov.addEventListener('click', e=>{ if(e.target===ov) srContactClose(); });
+    document.body.appendChild(ov);
+  }
+  const host = document.body.classList.contains('landing-on') ? document.getElementById('landing') : document.body;
+  if(ov.parentNode !== host) host.appendChild(ov);
+  ov.style.display = 'flex';
+}
+function srContactClose(){ const ov = document.getElementById('sr-contact'); if(ov) ov.style.display = 'none'; }
+(function(){
+  const st = document.createElement('style');
+  st.textContent = `
+  .hdr-contact-btn { flex:none; background:transparent; color:#fff; border:1.5px solid rgba(255,255,255,.35); border-radius:50%; width:40px; height:40px; padding:0; font-size:18px; line-height:1; cursor:pointer; }
+  .ld-contact { display:block; margin:18px auto 0; background:var(--brand-red); color:#fff; border:0; border-radius:10px; padding:13px 22px; font-size:15px; font-weight:800; cursor:pointer; }
+  header .brand-logo { cursor:pointer; }
+  #sr-contact { position:fixed; inset:0; background:rgba(0,20,35,.6); z-index:100000; display:none; align-items:flex-end; justify-content:center; }
+  .src-sheet { position:relative; background:var(--surface,#fff); width:100%; max-width:480px; border-radius:16px 16px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom)); max-height:90vh; overflow:auto; }
+  .src-x { position:absolute; top:10px; right:10px; width:36px; height:36px; border:0; border-radius:50%; background:var(--bg,#F2F4F7); font-size:16px; cursor:pointer; }
+  .src-logo { background:var(--navy); border-radius:10px; padding:12px; display:flex; justify-content:center; margin:0 40px 12px 0; }
+  .src-logo img { height:48px; width:auto; }
+  .src-name { font-size:18px; font-weight:800; color:var(--navy); }
+  .src-tag { font-size:13px; color:var(--muted); margin:2px 0 10px; }
+  .src-row { display:flex; gap:12px; padding:10px 0; border-top:1px solid var(--border); font-size:15px; }
+  .src-row span { width:72px; flex:none; font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); font-weight:700; padding-top:3px; }
+  .src-row a { color:var(--brand); font-weight:600; text-decoration:none; }
+  .src-btn { display:block; flex:1; text-align:center; padding:13px 0; border-radius:8px; border:1.5px solid var(--brand); color:var(--brand); font-weight:700; text-decoration:none; font-size:15px; }
+  .src-btn.primary { background:var(--brand-red); border-color:var(--brand-red); color:#fff; margin-top:12px; }
+  .src-btns { display:flex; gap:8px; margin-top:8px; }`;
+  document.head.appendChild(st);
+  function srLdBtn(){ const foot = document.querySelector('#landing .ld-foot');
+    if(foot && !document.querySelector('#landing .ld-contact')){ const c = document.createElement('button'); c.className = 'ld-contact'; c.type = 'button'; c.innerHTML = '&#9742; Contact Steel River'; c.onclick = srContactOpen; foot.insertAdjacentElement('beforebegin', c); } }
+  if(typeof renderLanding === 'function'){ const rl = renderLanding; renderLanding = function(){ const r = rl.apply(this, arguments); srLdBtn(); return r; }; }
+  srLdBtn(); document.addEventListener('DOMContentLoaded', srLdBtn); window.addEventListener('load', srLdBtn);
+  const lg = document.querySelector('header .brand-logo'); if(lg) lg.addEventListener('click', srContactOpen);
+})();
+/* ===== Industrial Electric: Ref/Help tab (Quick Ref, Rules of Thumb, User Guide) =====
+   Same tab and renderers as Fluid Power; setBranch swaps the content. Every item reuses
+   facts already checked for the electric cards, with the same sources. */
+const EL_SRCSM = t => '<span style="display:block;font-size:11px;color:var(--muted);margin-top:4px;">Sources: '+t+'</span>';
+const EL_REFERENCE = [
+  { title:'Critical Constants', type:'constants', items:[
+    { val:'1.732', desc:'√3, three-phase' },{ val:'746', desc:'Watts per HP' },
+    { val:'3.412', desc:'BTU/hr per watt' },{ val:'1000', desc:'Watts per kW' },
+    { val:'12.9', desc:'K, copper (Ω·cmil/ft)' },{ val:'21.2', desc:'K, aluminum (Ω·cmil/ft)' },
+    { val:'250 Ω', desc:'4-20 mA → 1-5 V' },{ val:'12.65 V', desc:'12 V battery full' },
+  ]},
+  { title:'Power Formulas', type:'bullets', items:[
+    'Ohm\'s law: V = I × R',
+    'DC power: P = V × I',
+    'Single-phase: P = V × I × PF',
+    'Three-phase: P = 1.732 × V × I × PF',
+    'HP = watts out ÷ 746',
+    'Heat out of a drive or panel: W = kW out × 1000 × (1 ÷ efficiency − 1). 1 W = 3.412 BTU/hr.'+EL_SRCSM('NCCER Electrical Formula Sheet; Mike Holt Formula Sheet; NIST SP 811.')
+  ]},
+  { title:'Motors', type:'bullets', items:[
+    'Supply voltage within ±10% of nameplate (460 V motor: about 414 to 506 V).',
+    'Voltage unbalance: 1% or less is fine. Over 1%, NEMA MG 1 calls for derating. Over 5%, don\'t run it. A small voltage unbalance causes a much larger current unbalance.',
+    'Every 10 °C a winding runs over its rating cuts insulation life about in half.'+EL_SRCSM('ABB "How to read a NEMA motor nameplate"; EASA (NEMA MG 1); ABB "Three phase voltage imbalance"; Pumps & Systems; EC&M; Toshiba "Temperature Rise".')
+  ]},
+  { title:'Wire & Voltage Drop', type:'prose',
+    content:'VD (single-phase) = 2 × K × I × L ÷ CM. VD (three-phase) = 1.732 × K × I × L ÷ CM. L is one-way length in feet. NEC informational notes suggest 3% max on a branch circuit or feeder and 5% total. They are recommendations, not requirements.'+EL_SRCSM('IAEI Magazine "Voltage drop formulas"; NCCER; Mike Holt.') },
+  { title:'4-20 mA Loops', type:'bullets', items:[
+    '4 mA is a live zero. 0 mA means an open loop, a blown fuse or no supply.',
+    'NAMUR NE 43: 3.6 mA or less and 21 mA or more are failure levels. 3.8 to 20.5 mA is the measuring range.',
+    'Supply needed = transmitter minimum voltage + (all loop ohms × current).'+EL_SRCSM('NI "Fundamentals of the 4 to 20 mA current loop"; PR electronics; Beckhoff "NAMUR basic information"; Industrial Monitor Direct.')
+  ]},
+  { title:'Batteries (12 V lead-acid, rested)', type:'prose',
+    content:'12.65 V+ = 100% · 12.45 V = 75% · 12.24 V = 50% · 12.06 V = 25% · 11.89 V = discharged. Rest at least 4 hours with no charge or load. For 24 V, divide by 2. Does not apply to lithium.'+EL_SRCSM('Victron Energy; Discover Battery; Rolls Battery.') },
+  { title:'Before You Touch It', type:'bullets', items:[
+    'Lock out, tag out, then prove it dead: Live-Dead-Live with a meter you\'ve just checked on a known source.',
+    'Push buttons, selector switches and interlocks are not isolating devices.',
+    'Drive capacitors stay charged. Wait the time on the label (5 minutes minimum on a Yaskawa GA700 and a PowerFlex 750) and measure the DC bus.',
+    'Full steps: Diag → Field tests.'+EL_SRCSM('OSHA 1910.147; OSHA LOTO eTool; Fluke; Panduit (NFPA 70E 120.6); Yaskawa GA700 manual; Rockwell PowerFlex 750-TG104.')
+  ]},
+];
+const EL_RULES = [
+  { title:'Voltage drop limit', rule:'Keep voltage drop to 3% on a branch or feeder, 5% total.', tag:'design', status:'ok',
+    check:'These come from NEC informational notes (210.19 and 215.2). They are recommendations, not code requirements, but they\'re the number most designs use.',
+    srcs:['IAEI Magazine – Voltage drop formulas','NCCER Electrical Formula Sheet','Mike Holt Formula Sheet'], formula:'e_vd3' },
+  { title:'Motor voltage tolerance', rule:'A motor runs at rated load within ±10% of nameplate voltage.', tag:'field', status:'ok',
+    check:'NEMA MG 1 allows ±10% voltage, ±5% frequency, or 10% combined. On a 460 V motor that is about 414 to 506 V at the terminals.',
+    srcs:['ABB – How to read a NEMA motor nameplate','EASA – Effects of high or low voltage (NEMA MG 1)'] },
+  { title:'Voltage unbalance', rule:'Over 1% voltage unbalance means derating. Over 5%, don\'t run it.', tag:'field', status:'ok',
+    check:'NEMA MG 1 method: max deviation from the average ÷ the average × 100. A small voltage unbalance causes a much larger current unbalance and extra heat.',
+    srcs:['ABB – Three phase voltage imbalance','Pumps & Systems – Unbalanced voltages and electric motors','EC&M – Your business balancing act'], formula:'e_vunb' },
+  { title:'The 10 °C rule', rule:'Every 10 °C over rating cuts winding insulation life about in half.', tag:'design', status:'ok',
+    check:'Both sources give the halving rule. Running 10 °C cooler roughly doubles life.',
+    srcs:['Toshiba – Temperature Rise application note','Pumps & Systems'],
+    note:'It\'s a rule of thumb for thermal aging. Real life depends on the insulation system and how the motor is run.' },
+  { title:'Megger minimum, low-voltage motor', rule:'At least 5 MΩ at 500 V DC for 1 minute, corrected to 40 °C.', tag:'field', status:'ok',
+    check:'IEEE 43 minimum for random-wound windings, and form-wound under 1 kV. Form-wound machines built after about 1970 need 100 MΩ. Resistance roughly halves for every 10 °C rise, so correct the reading before you compare.',
+    srcs:['IEEE 43-2013 via Open Exam Prep (NETA ETT)','Electrical Engineering Portal'],
+    note:'Disconnect the motor leads from any VFD before you megger. Full calculator: Diag → Field tests → Insulation Resistance.' },
+  { title:'12 V battery full charge', rule:'A rested 12 V lead-acid battery at 12.65 V or more is fully charged.', tag:'field', status:'ok',
+    check:'11.89 V or less is discharged. The reading is only good after the battery has rested with no charge or load.',
+    srcs:['Victron Energy – Lead acid battery monitoring','Discover Battery – Measuring state of charge (80 °F)'], formula:'e_soc',
+    diff:['Rest time: Rolls Battery says at least 4 hours.'] },
+  { title:'Zero mA means a broken loop', rule:'A 4-20 mA loop reading 0 mA is open, not at zero.', tag:'field', status:'ok',
+    check:'The live zero is 4 mA, so a real reading never drops to 0. 0 mA comes from a broken wire, loose terminal, blown fuse or no supply.',
+    srcs:['PR electronics – Fundamentals of 4...20 mA current loops','NI – 4 to 20 mA current loop fundamentals','Test & Measurement Tips – Live zero'], formula:'e_ma_pv' },
+  { title:'Test before touch', rule:'Live-Dead-Live, every time.', tag:'field', status:'ok',
+    check:'Check the meter on a known live source, test the circuit phase-to-phase and phase-to-ground, then check the meter on the live source again.',
+    srcs:['Fluke – Preparing for absence of voltage testing (NFPA 70E, OSHA)','Panduit – NFPA 70E 120.6(7)'] },
+  { title:'Drives hold a charge', rule:'Wait the label time after power-off, then measure the DC bus.', tag:'field', status:'ok',
+    check:'Yaskawa GA700: wait 5 minutes minimum until the Charge LED is off, then still measure. PowerFlex 750: wait 5 minutes, then check +DC to −DC and each to ground.',
+    srcs:['Yaskawa GA700 manual safety notices','Rockwell PowerFlex 750-TG104'],
+    note:'The wait time varies by drive. Use the time on the drive\'s own label.' },
+];
+const EL_HELP = [
+  { id:'el-about', title:'The Electric Side', icon:'⚡', color:'#00263E',
+    content:'Industrial Electric works like Fluid Power: pick a tab at the bottom, tap a card, fill in what you know. Results update as you type. Every formula names its sources.',
+    bullets:['Home button (top) goes back to the start page to switch to Fluid Power','Everything works offline once the app is installed'] },
+  { id:'el-tabs', title:'The Tabs', icon:'▦', color:'#4D606B',
+    table:[['AC','Power, motors, transformers, wire and voltage drop, reactance, heat'],['DC','Series/parallel, dividers, batteries and UPS, 24 VDC wiring, 4-20 mA'],['PLC','LED troubleshooting, ladder logic with live demos, addressing for 7 brands, 4-20 mA tools'],['Motors','Health check, inrush, frames, speeds, insulation, design letters, enclosures'],['Diag','Troubleshooting trees, field tests (LOTO, Live-Dead-Live, megger, winding resistance), VFD fault codes'],['Convert','Electrical unit converters'],['Saved','Calculators you saved, electric only'],['Ref','This page: quick reference, rules of thumb, guide']] },
+  { id:'el-tips', title:'Tips', icon:'✔', color:'#2A6F4D',
+    bullets:['Search at the top finds any AC or DC formula','Tap ★ Save on a calculator to keep a machine\'s numbers','Wire sizes: enter 1/0 as 0, 2/0 as −1, 3/0 as −2, 4/0 as −3','Results use standard rounding; the math carries full precision'] },
+  { id:'el-safety', title:'Safety', icon:'⚠', color:'#C04A1A',
+    content:'This is a reference aid. Follow your site\'s lockout/tagout and NFPA 70E procedures, and verify against manufacturer data.' },
+];
+(function(){
+  const HYD = { R: REFERENCE.slice(), U: RULES.slice(), H: HELP_SECTIONS.slice() };
+  const swap = el => {
+    REFERENCE.splice(0, REFERENCE.length, ...(el ? EL_REFERENCE : HYD.R));
+    RULES.splice(0, RULES.length, ...(el ? EL_RULES : HYD.U));
+    HELP_SECTIONS.splice(0, HELP_SECTIONS.length, ...(el ? EL_HELP : HYD.H));
+    const q = document.getElementById('ref-quickref-content'); if (q){ delete q.dataset.loaded; q.innerHTML = ''; }
+    try { helpRendered = false; } catch(e){}
+    const h = document.getElementById('ref-help-content'); if (h) h.innerHTML = '';
+    try { rulesOpen = null; rulesQuery = ''; rulesFilter = 'all'; const rs = document.getElementById('rules-search'); if (rs) rs.value = ''; rs && (rs.placeholder = el ? 'Search: unbalance, megger, mA...' : 'Search: suction, idle, heat...'); } catch(e){}
+    if (typeof renderReference === 'function') renderReference();
+    if (typeof switchRefSection === 'function' && typeof activeRefSection !== 'undefined' && document.getElementById('pill-quickref')) {
+      if (activeRefSection === 'rules') renderRules();
+    }
+  };
+  const sb = setBranch;
+  setBranch = function(b){ swap(b === 'electric'); return sb.apply(this, arguments); };
+  if (typeof renderHelp === 'function'){
+    const rh = renderHelp;
+    renderHelp = function(){ const r = rh.apply(this, arguments);
+      if (document.body.classList.contains('br-elec')){
+        const el = document.getElementById('ref-help-content');
+        if (el) el.querySelectorAll('div').forEach(d=>{ if (d.children.length === 0 && /^FLUID POWER TOOLKIT$/.test(d.textContent.trim())) d.textContent = 'INDUSTRIAL ELECTRIC'; });
+      }
+      return r; };
+  }
+  const st = document.createElement('style');
+  st.textContent = 'body.br-elec .tab[data-tab="reference"]{display:flex!important;order:8}';
+  document.head.appendChild(st);
+})();
 function enterBranch(id){
   if(id==='fluidpower'||id==='electric'){ setBranch(id==='electric'?'electric':'fluid'); document.body.classList.remove('landing-on'); window.scrollTo(0,0); }
 }
