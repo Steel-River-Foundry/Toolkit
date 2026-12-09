@@ -197,6 +197,10 @@
   .result-value { font-size:28px; font-weight:800; color:#fff; font-family:var(--font-mono); line-height:1.2; word-break:break-all; }
   .result-value .result-unit { font-size:14px; color:var(--sky); font-weight:500; margin-left:4px; font-family:inherit; }
   .result-alt { margin-top:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,.1); font-size:12px; color:var(--chrome); font-family:var(--font-mono); }
+  .fma-steps { text-align:left; margin-top:4px; font-family:var(--font-body, inherit); }
+  .fma-step { padding:8px 0; border-top:1px solid rgba(255,255,255,.12); line-height:1.5; font-size:13px; }
+  .fma-step:first-child { border-top:0; }
+  .step-why { color:rgba(255,255,255,.72); font-size:12px; }
   .result-empty { text-align:center; color:var(--chrome); padding:20px 0; font-size:13px; }
   .callout {
     border-left:3px solid var(--amber); background:#FFF8EC; padding:10px 12px;
@@ -578,15 +582,50 @@ const FORMULAS = [
       const T1R=T1+459.67; const T2R=T2+459.67; const P2=P1*(T2R/T1R);
       return { value:P2, unit:'PSI', alt:`Change: +${(P2-P1).toFixed(1)} PSI from temp rise` };
     }},
-  { id:'newton_2nd', cat:'laws', title:"Newton's 2nd Law (Hydraulic)", formula:'F = m × a',
-    description:"Force equals mass times acceleration. Governs how fast a load accelerates. Required force to accelerate mass at given rate. Used for cylinder sizing when motion profile matters — includes inertial loads.",
-    inputs:[
-      { id:'m', label:'Mass', unit:'lb', units:[{name:'lb',factor:1},{name:'kg',factor:2.205}] },
-      { id:'a', label:'Acceleration', unit:'ft/s²', units:[{name:'ft/s²',factor:1},{name:'m/s²',factor:3.281}] },
+  { id:'newton_2nd', cat:'laws', title:"Newton's 2nd Law (F = m × a)", formula:'F = m × a  ·  m = W ÷ 32.174',
+    description:"How much extra force it takes to speed a load up (or slow it down). Enter the load's weight, its starting and ending speed, and either how long or how far it takes to get there. The calculator works out mass, acceleration and force step by step.",
+    extra:[
+      "Mass is not weight. Weight is how hard gravity pulls on the load (lb). Mass is how much the load resists a change in speed. In US units, mass is in slugs: slugs = weight in lb ÷ 32.174.",
+      "32.174 ft/s² is standard gravity. One slug weighs 32.174 lb (HyperPhysics, 'What is a Slug?'; Wikipedia, 'Slug (unit)').",
+      "Assumes steady (constant) acceleration from the start speed to the end speed. Motion equations: a = Δv ÷ t, d = average speed × t, v² = v₀² + 2·a·d (OpenStax University Physics Vol. 1, ch. 3; OpenStax College Physics 2.5).",
+      "The answer is the force to change speed only. Add it to the force that moves the load at steady speed (the weight on a vertical lift, friction on a slide).",
+      "Enter time OR distance. If you enter both, time is used and the distance it implies is shown so you can compare."
     ],
-    calc:({m,a})=>{
-      const F=(m*a)/32.174;
-      return { value:F, unit:'lbf', alt:`${(F*4.448).toFixed(0)} N · Add to static load` };
+    inputs:[
+      { id:'W', label:'Load weight', unit:'lb', units:[{name:'lb',factor:1},{name:'US ton',factor:2000},{name:'kg',factor:2.20462}], hint:'What the load weighs on a scale.' },
+      { id:'v1', label:'Starting speed', unit:'in/sec', default:0, units:[{name:'in/sec',factor:1/12},{name:'ft/min',factor:1/60},{name:'ft/sec',factor:1},{name:'m/sec',factor:3.28084}], hint:'0 if starting from a stop.' },
+      { id:'v2', label:'Ending speed', unit:'in/sec', units:[{name:'in/sec',factor:1/12},{name:'ft/min',factor:1/60},{name:'ft/sec',factor:1},{name:'m/sec',factor:3.28084}], hint:'0 if coming to a stop.' },
+      { id:'t', label:'Time to change speed', unit:'sec', optional:true, hint:'Δt. Enter this or the distance.' },
+      { id:'d', label:'Distance to change speed', unit:'in', units:[{name:'in',factor:1/12},{name:'ft',factor:1},{name:'mm',factor:1/304.8}], optional:true, hint:'Δd. Enter this or the time.' },
+    ],
+    calc:({W,v1,v2,t,d})=>{
+      const g=32.174;
+      const f=x=>{ const a=Math.abs(x); if(a===0) return '0'; return a<1 ? String(Number(x.toPrecision(4))) : (Math.round((x+Number.EPSILON)*100)/100).toFixed(2); };
+      const has=x=>x!==null && x!==undefined && !isNaN(x);
+      if(!(W>0) || v1<0 || v2<0 || v1===v2) return {value:null};
+      const useT = has(t) && t>0, useD = !useT && has(d) && d>0;
+      if(!useT && !useD) return {value:null};
+      if(useD && v1+v2===0) return {value:null};
+      const m=W/g, dv=v2-v1;
+      let a, T, D, how;
+      if(useT){ T=t; a=dv/T; D=(v1+v2)/2*T;
+        how=`a = Δv ÷ Δt = ${f(dv)} ÷ ${f(T)} = <b>${f(a)} ft/s²</b><br><span class="step-why">How fast the speed changes, in ft/s every second.</span>`;
+      } else { D=d; a=(v2*v2-v1*v1)/(2*D); T=2*D/(v1+v2);
+        how=`a = (v₂² − v₁²) ÷ (2 × Δd) = (${f(v2)}² − ${f(v1)}²) ÷ (2 × ${f(D)}) = <b>${f(a)} ft/s²</b><br><span class="step-why">Uses distance instead of time to find how fast the speed changes.</span>`;
+      }
+      const F=m*a, slow=F<0, Fa=Math.abs(F);
+      const other = useT
+        ? `Δd = average speed × Δt = (${f(v1)} + ${f(v2)}) ÷ 2 × ${f(T)} = <b>${f(D)} ft</b> (${f(D*12)} in)<br><span class="step-why">How far the load travels while changing speed.</span>${has(d)&&d>0?`<br><span class="step-why">You entered ${f(d*12)} in. With the time you gave, the travel works out to ${f(D*12)} in.</span>`:''}`
+        : `Δt = Δd ÷ average speed = ${f(D)} ÷ ((${f(v1)} + ${f(v2)}) ÷ 2) = <b>${f(T)} sec</b><br><span class="step-why">How long the speed change takes.</span>`;
+      const steps=[
+        `<b>Step 1 · Mass</b><br>m = W ÷ g = ${f(W)} lb ÷ 32.174 = <b>${f(m)} slugs</b><br><span class="step-why">Weight is gravity's pull. Dividing by gravity (32.174 ft/s²) gives mass, the load's resistance to a change in speed.</span>`,
+        `<b>Step 2 · Change in speed</b><br>Δv = v₂ − v₁ = ${f(v2)} − ${f(v1)} = <b>${f(dv)} ft/s</b><br><span class="step-why">Speeds are converted to ft/s so the units match gravity.${dv<0?' Negative means the load is slowing down.':''}</span>`,
+        `<b>Step 3 · Acceleration</b><br>${how}`,
+        `<b>Step 4 · ${useT?'Distance':'Time'}</b><br>${other}`,
+        `<b>Step 5 · Force</b><br>F = m × a = ${f(m)} × ${f(a)} = <b>${f(F)} lbf</b><br><span class="step-why">${slow?'The force needed to stop or slow the load. It acts against the motion.':'The extra force needed to speed the load up.'} That is ${f(Math.abs(a)/g)} g, or ${f(Fa*4.44822)} N.</span>`,
+        `<b>Total force</b><br><span class="step-why">Lifting straight up: ${f(W)} + ${f(F)} = <b>${f(W+F)} lb</b>. On a slide or level track, add ${f(Fa)} lbf to the friction force instead.</span>`
+      ];
+      return { value:Fa, display:f(Fa), unit:'lbf'+(slow?' to slow':' to accelerate'), alt:'<div class="fma-steps">'+steps.map(x=>'<div class="fma-step">'+x+'</div>').join('')+'</div>' };
     }},
   { id:'torricelli', cat:'laws', title:"Torricelli's Theorem", formula:'V = √(2gh)',
     description:"Velocity of fluid through an orifice equals velocity it would attain falling from same height. Related to Bernoulli — velocity equivalent of converting potential pressure energy to kinetic through an orifice.",
