@@ -1,11 +1,13 @@
 /* Offline cache for the app. VERSION is stamped by the build each release:
    a changed VERSION is what tells phones an update is available. */
-const VERSION = 'toolkit-20261209-003441';
+const VERSION = 'toolkit-20261209-005616';
 const CACHE = 'app-' + VERSION;
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
+  // cache:'reload' skips the browser's HTTP cache (GitHub Pages caches for 10 min),
+  // so a new version never stores a stale copy of the old files.
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(
