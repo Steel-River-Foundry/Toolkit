@@ -1,11 +1,11 @@
 {
-  "name": "Steel River Toolkit",
-  "short_name": "SR Toolkit",
+  "name": "AMT Fluid Power Toolkit",
+  "short_name": "AMT Toolkit",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#00263E",
-  "theme_color": "#00263E",
+  "background_color": "#04243C",
+  "theme_color": "#04243C",
   "orientation": "portrait",
   "icons": [
     {
