@@ -705,6 +705,46 @@ const FORMULAS = [
       { id:'LPM', label:'Flow', unit:'LPM', units:[{name:'LPM',factor:1},{name:'GPM',factor:3.785}] },
     ],
     calc:({bar,LPM})=>{ const kw=(bar*LPM)/600; return { value:kw, unit:'kW', alt:`${(kw*1.341).toFixed(2)} HP` }; }},
+  { id:'lin_hp', cat:'power', title:'Mechanical Linear Horsepower', formula:'HP = F × ft/min ÷ 33,000',
+    description:"Power to push or pull a load in a straight line at a steady speed: a cylinder, a slide, a conveyor, a winch. Enter the force if you know it. If you don't, enter the load's weight, friction and slope, and the calculator builds the force for you.",
+    extra:[
+      "1 HP = 550 ft·lbf per second = 33,000 ft·lbf per minute = 745.70 W (NIST SP 811 Appendix B; Wikipedia, 'Horsepower').",
+      "Friction force = μ × N. N is the force pressing the load onto the surface: the weight on level ground, weight × cos θ on a slope (HyperPhysics, 'Friction' and 'Inclined plane'; OpenStax University Physics Vol. 1, 6.2).",
+      "μ comes from the materials and lube. Get it from the bearing, guide or wear-pad maker's datasheet. Textbook tables are rough. Use static μ for breakaway, kinetic μ for steady running.",
+      "Slope angle: 0° = level, 90° = straight up, negative = moving downhill. Gravity adds W × sin θ going up and helps going down.",
+      "This is steady-speed power only. Speeding the load up takes extra force: use Newton's 2nd Law and add it to the force here."
+    ],
+    inputs:[
+      { id:'F', label:'Force, if known', unit:'lb', units:[{name:'lb',factor:1},{name:'US ton',factor:2000},{name:'N',factor:0.224809}], optional:true, hint:'Leave blank to build it from weight, friction and slope below.' },
+      { id:'W', label:'Load weight', unit:'lb', units:[{name:'lb',factor:1},{name:'US ton',factor:2000},{name:'kg',factor:2.20462}], optional:true, hint:'Used when force is blank.' },
+      { id:'mu', label:'Friction coefficient μ', unit:'μ', default:0, hint:'0 for none. From the datasheet for your guides, rollers or pads.' },
+      { id:'ang', label:'Slope angle', unit:'°', default:0, hint:'0 level · 90 straight up · negative going downhill.' },
+      { id:'v', label:'Speed', unit:'ft/min', units:[{name:'ft/min',factor:1},{name:'in/sec',factor:5},{name:'ft/sec',factor:60},{name:'m/sec',factor:196.850}] },
+      { id:'eff', label:'Drive efficiency', unit:'%', default:100, hint:'Gearbox, chain, screw etc. 100 = power at the load only.' },
+    ],
+    calc:({F,W,mu,ang,v,eff})=>{
+      const f=x=>{ const a=Math.abs(x); if(a===0) return '0'; return a<1 ? String(Number(x.toPrecision(4))) : (Math.round((x+Number.EPSILON)*100)/100).toFixed(2); };
+      const has=x=>x!==null && x!==undefined && !isNaN(x);
+      if(!(v>0) || !(eff>0) || eff>100 || mu<0 || ang<-90 || ang>90) return {value:null};
+      const steps=[]; let Fn;
+      if(has(F) && F>0){
+        Fn=F;
+        steps.push(`<b>Step 1 · Force</b><br>F = <b>${f(F)} lb</b> (entered)<br><span class="step-why">The push or pull needed to keep the load moving at steady speed.</span>`);
+      } else {
+        if(!(has(W) && W>0)) return {value:null};
+        const th=ang*Math.PI/180, N=W*Math.cos(th), Ff=mu*N, Fg=W*Math.sin(th);
+        Fn=Ff+Fg;
+        steps.push(`<b>Step 1 · Friction</b><br>N = W × cos θ = ${f(W)} × cos ${f(ang)}° = ${f(N)} lb<br>F friction = μ × N = ${f(mu)} × ${f(N)} = <b>${f(Ff)} lb</b><br><span class="step-why">N is how hard the load presses on what it slides on. μ sets how much of that becomes drag.</span>`);
+        steps.push(`<b>Step 2 · Gravity along the slope</b><br>F slope = W × sin θ = ${f(W)} × sin ${f(ang)}° = <b>${f(Fg)} lb</b><br><span class="step-why">${ang===0?'Level, so gravity neither helps nor hurts.':(ang>0?'Going uphill, part of the weight pulls back on the load.':'Going downhill, part of the weight helps push the load.')}</span>`);
+        steps.push(`<b>Step 3 · Total force</b><br>F = friction ${Fg<0?'−':'+'} slope = ${f(Ff)} ${Fg<0?'−':'+'} ${f(Math.abs(Fg))} = <b>${f(Fn)} lb</b>`);
+        if(Fn<=0) return { value:0, display:'0', unit:'HP', alt:'<div class="fma-steps">'+steps.map(x=>'<div class="fma-step">'+x+'</div>').join('')+`<div class="fma-step"><span class="step-why">The slope pushes harder than friction holds, so the load will run away on its own. The drive must hold back ${f(-Fn)} lb (braking), not push.</span></div></div>` };
+      }
+      const n=steps.length+1;
+      const HP=Fn*v/33000, HPin=HP/(eff/100);
+      steps.push(`<b>Step ${n} · Power at the load</b><br>HP = F × speed ÷ 33,000 = ${f(Fn)} × ${f(v)} ft/min ÷ 33,000 = <b>${f(HP)} HP</b><br><span class="step-why">Force × distance per minute is work per minute in ft·lbf. 33,000 ft·lbf per minute is one horsepower. That is ${f(HP*0.7457)} kW.</span>`);
+      if(eff<100) steps.push(`<b>Step ${n+1} · Power into the drive</b><br>HP in = ${f(HP)} ÷ ${f(eff/100)} = <b>${f(HPin)} HP</b><br><span class="step-why">The drive turns ${f(100-eff)}% of its input into heat, so it needs more power going in than the load receives.</span>`);
+      return { value:HPin, display:f(HPin), unit:eff<100?'HP input':'HP', alt:'<div class="fma-steps">'+steps.map(x=>'<div class="fma-step">'+x+'</div>').join('')+'</div>' };
+    }},
   { id:'heat_gen', cat:'power', title:'Heat Generation', formula:'BTU/hr = (1 − Eff) × HP × 2545',
     description:"Heat from inefficiency. Critical for cooler sizing.",
     inputs:[
@@ -6393,6 +6433,7 @@ const ED_TREES = {
       { label:'Types match', res:{ t:'Signal isn\'t reaching the card', steps:['Measure the sensor output with the target present. PNP: near supply voltage (output to 0 V). NPN: near 0 V (output to +).','Current check: put a 1 kΩ resistor on the output wire and a meter on mA. Expect about 24 mA when the sensor is on (about −24 mA for NPN with the meter\'s COM on +).','Check the card common: a sourcing card\'s common should read 24 V, a sinking card\'s 0 V.','Check the field terminal, connector and any input fuse. Move the wire to a spare input to test the card point.','Don\'t ohm solid-state parts. Use voltage and current with the circuit powered.'], src:['ctlio','fab'] } } ] } } }
 };
 const ED_TESTS = [
+  { id:'loto', name:'Lockout/Tagout: the 6 steps', sub:'OSHA 1910.147, plus drives and controls' },
   { id:'ldl', name:'Live-Dead-Live (absence of voltage)', sub:'NFPA 70E test before touch' },
   { id:'ir', name:'Insulation Resistance (Megger)', sub:'IEEE 43 minimums, temp correction, PI' },
   { id:'wr', name:'Winding Resistance Balance', sub:'Low-ohm check of all three phases' },
@@ -6431,7 +6472,25 @@ function renderEDiag(){
   }
   if(edView.type==='vfd'){ renderVfd(el, back); return; }
   let h = back + '<div class="detail-header"><div class="detail-eyebrow">Field test</div><div class="detail-title">'+ED_TESTS.find(t=>t.id===edView.id).name+'</div>';
-  if(edView.id==='ldl'){
+    if(edView.id==='loto'){
+    h += '<div class="detail-desc">The order OSHA 1910.147 sets for applying energy control. Your site\'s written procedure for the machine comes first.</div></div><div class="calc-block"><ol style="padding-left:18px;font-size:14px;line-height:1.7;">'
+      + '<li><strong>Prepare:</strong> know every energy source on the machine, how big it is, its hazards and how to control it.</li>'
+      + '<li><strong>Shut down:</strong> stop the machine the normal way.</li>'
+      + '<li><strong>Isolate:</strong> find and operate every energy-isolating device (disconnects, breakers, valves).</li>'
+      + '<li><strong>Lock and tag:</strong> authorized workers put a lock or tag on each isolating device.</li>'
+      + '<li><strong>Stored energy:</strong> relieve, disconnect or restrain it. If it can build back up, keep checking until the job is done.</li>'
+      + '<li><strong>Verify:</strong> prove it\'s isolated and de-energized before you start. For electrical work, use the Live-Dead-Live test.</li></ol></div>'
+      + '<div class="callout danger">Push buttons, selector switches and interlocked gates are control devices, not isolating devices. A stopped motor or a dark HMI does not mean the power is off.</div>'
+      + '<div class="calc-block"><div class="calc-label" style="margin-bottom:8px;">Drives hold a charge</div><ul style="padding-left:16px;font-size:14px;line-height:1.6;">'
+      + '<li>A VFD\'s DC bus capacitors stay charged after you open the disconnect.</li>'
+      + '<li>Wait the time on the drive\'s warning label (5 minutes minimum on a Yaskawa GA700 and a PowerFlex 750) before you open it up.</li>'
+      + '<li>A dark charge LED isn\'t proof. Measure the DC bus at its test points (+DC to -DC, and each to ground) before you touch anything.</li></ul></div>'
+      + '<div class="calc-block"><div class="calc-label" style="margin-bottom:8px;">Putting it back in service</div><ul style="padding-left:16px;font-size:14px;line-height:1.6;">'
+      + '<li>Clear tools and parts out of the area and check that the machine is back together.</li>'
+      + '<li>Make sure everyone is clear, and tell the affected people before it starts.</li>'
+      + '<li>Each lock comes off by the person who put it on.</li></ul>'
+      + '<p style="font-size:11px;color:var(--muted);margin-top:10px;">Sources: OSHA 29 CFR 1910.147 (d) and (e); OSHA Lockout/Tagout eTool "Application of energy control" and "Energy control circuitry prohibition"; NOAA OSHA 600 training module 17. Drive section: Yaskawa GA700 manual safety notices; Rockwell PowerFlex 750-TG104 "Before you apply power".</p></div>';
+  } else if(edView.id==='ldl'){
     h += '<div class="detail-desc">Before you touch a conductor you\'ve locked out, prove it\'s dead with a meter you\'ve proved works.</div></div><div class="calc-block"><ol style="padding-left:18px;font-size:14px;line-height:1.7;">'
       + '<li><strong>Live:</strong> check the meter on a known live source (or a proving unit).</li>'
       + '<li><strong>Dead:</strong> test every phase conductor phase-to-phase and phase-to-ground. Non-contact testers only check to ground, so use a contact meter.</li>'
@@ -6618,7 +6677,26 @@ const PS = {
   rwslc:'Rockwell RSLinx Classic help "Input/output definitions" (SLC/MicroLogix data files)',
   imdlgx:'Industrial Monitor Direct "ControlLogix I/O tag structure" (cites Rockwell 1756-PM001)',
   ads7:'AutomationDirect C-more help "Siemens S7-1200/1500 addressing"',
-  ptcs7:'PTC Kepware "Siemens STEP 7 item syntax"'
+  ptcs7:'PTC Kepware "Siemens STEP 7 item syntax"',
+  adclk:'AutomationDirect CLICK software help "Memory addresses" (X001-X816, Y001-Y816, C, T, CT, DS, DD, DF, SC, SD)',
+  adclkf:'AutomationDirect Community forum "Addressing question for CLICK" (slot 0 = X0xx, slot 1 = X1xx)',
+  adclkm:'AutomationDirect C-more help "CLICK Modbus addressing"',
+  admit:'AutomationDirect C-more help "Mitsubishi MELSEC FX PLC addressing"',
+  mefaq:'Mitsubishi Electric FA FAQ 24946 and 25000 (X and Y are octal)',
+  imdmit:'Industrial Monitor Direct "Mitsubishi PLC M bits: decimal addressing"',
+  imdomr:'Industrial Monitor Direct "Omron CX-Programmer memory areas: CIO, W, D, H"',
+  iaomr:'Inductive Automation Ignition "Omron FINS driver" address syntax',
+  sem221:'Schneider Electric "Modicon M221 Logic Controller Programming Guide" (EIO0000003297), addressing examples',
+  imdm221:'Industrial Monitor Direct "M221 Modbus addressing: %M to Modbus mapping"',
+  ni420:'NI white paper "Fundamentals, system design, and setup for the 4 to 20 mA current loop"',
+  pr420:'PR electronics "The fundamentals of 4...20 mA current loops"',
+  bkne43:'Beckhoff InfoSys "NAMUR basic information" (NE 43 ranges)',
+  imdne43:'Industrial Monitor Direct "4-20 mA signal below 4 mA: NAMUR NE43 fail-safe levels"',
+  tmtlz:'Test & Measurement Tips "Live zero and dead zero"',
+  imd420:'Industrial Monitor Direct "4-20 mA signal conversion formula"',
+  sem221hw:'Schneider Electric "Modicon M221 Logic Controller Programming Guide" (EIO0000000976), Controller States table',
+  sefaqled:'Schneider Electric FAQ FAQ000240494 (M221 ERR and SL LEDs)',
+  sefaq:'Schneider Electric FAQ FA400488 and Schneider Community forum (%TMi.P timer preset)'
 };
 function plSrc(keys, note){ return '<p style="font-size:11px;color:var(--muted);line-height:1.5;margin-top:12px;">Sources: '+keys.map(k=>PS[k]).join('; ')+'.'+(note?' '+note:'')+'</p>'; }
 function plList(a){ return '<ul class="test-list" style="padding-left:16px;line-height:1.55;">'+a.map(x=>'<li style="margin-bottom:6px;">'+x+'</li>').join('')+'</ul>'; }
@@ -6688,8 +6766,12 @@ const PL_TOOLS = [
   { grp:'Troubleshoot', id:'walk', name:'Find the fault: LED walk', sub:'Power, run mode, fault, force, I/O, comms' },
   { grp:'Troubleshoot', id:'ab', name:'Allen-Bradley Logix LEDs', sub:'RUN, FORCE, OK' },
   { grp:'Troubleshoot', id:'s7', name:'Siemens S7-1200 LEDs', sub:'RUN/STOP, ERROR, MAINT' },
+  { grp:'Troubleshoot', id:'m221led', name:'Schneider M221 LEDs', sub:'PWR, RUN, ERR by controller state' },
   { grp:'Troubleshoot', id:'io', name:'Testing I/O points', sub:'Inputs, outputs, 3-wire sensors' },
   { grp:'Troubleshoot', id:'force', name:'Forcing: use with care', sub:'What a force does and how to clear it' },
+  { grp:'Analog 4-20 mA', id:'scale', name:'Scale a 4-20 mA signal', sub:'mA to units, units to mA, NE 43 check' },
+  { grp:'Analog 4-20 mA', id:'loop', name:'Loop voltage check', sub:'Is there enough supply for full scale?' },
+  { grp:'Analog 4-20 mA', id:'atrbl', name:'Troubleshoot an analog loop', sub:'What a reading tells you, step by step' },
   { grp:'Learn ladder logic', id:'scan', name:'The PLC scan', sub:'Read inputs, solve logic, write outputs' },
   { grp:'Learn ladder logic', id:'contacts', name:'Contacts and coils', sub:'XIC, XIO, OTE and the NC stop button' },
   { grp:'Learn ladder logic', id:'seal', name:'Start/stop seal-in', sub:'Live demo: press the buttons' },
@@ -6698,7 +6780,12 @@ const PL_TOOLS = [
   { grp:'Learn ladder logic', id:'counters', name:'Counters: CTU', sub:'Live demo with DN and RES' },
   { grp:'Addressing', id:'logix', name:'Allen-Bradley Logix', sub:'ControlLogix, CompactLogix tags' },
   { grp:'Addressing', id:'slc', name:'Allen-Bradley SLC / MicroLogix', sub:'I:1/0, B3:0/0, T4:0.DN' },
-  { grp:'Addressing', id:'sie', name:'Siemens S7-1200 / 1500', sub:'I0.0, Q0.0, M0.0, DB1.DBX0.0' }
+  { grp:'Addressing', id:'sie', name:'Siemens S7-1200 / 1500', sub:'I0.0, Q0.0, M0.0, DB1.DBX0.0' },
+  { grp:'Addressing', id:'click', name:'AutomationDirect CLICK', sub:'X001, Y101, C1, DS1, T1, CT1' },
+  { grp:'Addressing', id:'mitsu', name:'Mitsubishi FX', sub:'X0-X7 then X10 (octal), M0, D0' },
+  { grp:'Addressing', id:'omron', name:'Omron CJ / CP', sub:'CIO 0.00, W, H, D, TIM' },
+  { grp:'Addressing', id:'m221', name:'Schneider Modicon M221', sub:'%I0.0, %Q0.0, %M0, %MW0' },
+  { grp:'Addressing', id:'xref', name:'Same idea, every brand', sub:'Input, output, internal bit, data word' }
 ];
 let plTool = null, plTimer = null;
 const plSeal = { start:false, stop:false, broken:false, motor:false };
@@ -6719,7 +6806,7 @@ function renderPlc(){
       if(t.grp !== g){ if(g) h += '</div>'; g = t.grp; h += '<div class="section-label"'+(h?' style="margin-top:16px;"':'')+'>'+g+'</div><div class="cat-grid">'; }
       h += '<div class="cat-tile" onclick="plOpen(\''+t.id+'\')"><div class="cat-tile-name"><span>'+t.name+'</span></div><div class="cat-tile-sub">'+t.sub+'</div></div>';
     });
-    h += '</div><div class="callout info" style="margin-top:14px;">More platforms (AutomationDirect, Mitsubishi, Omron, Schneider and others) are coming. Never test or force on a running machine without following your site\'s lockout and safety procedures.</div>';
+    h += '</div><div class="callout info" style="margin-top:14px;">Never test or force on a running machine without following your site\'s lockout and safety procedures.</div>';
     el.innerHTML = h; return;
   }
   const t = PL_TOOLS.find(x=>x.id===plTool);
@@ -6729,6 +6816,30 @@ function renderPlc(){
 }
 
 const PL_PAGES = {
+  m221led:()=> plCard('Read PWR, RUN and ERR together', plTable(['Lights','State and meaning'],[
+      ['PWR On<br>RUN On<br>ERR Off','<b>RUNNING</b>: Running the program. Normal.'],['PWR On<br>RUN Flashing<br>ERR Off','<b>STOPPED</b>: Good program, but stopped. Put it in Run.'],['PWR On<br>RUN Off<br>ERR 1 flash','<b>EMPTY</b>: No valid program loaded.'],['PWR On<br>RUN Flashing<br>ERR On','<b>HALTED</b>: Stopped on an error (for example a watchdog timeout). Go online and read the error before restarting.'],['PWR On<br>RUN Off<br>ERR On','<b>BOOTING</b>: No valid firmware.'],['PWR Off<br>RUN Flashing<br>ERR Off','<b>POWERLESS</b>: Running only on USB power from a laptop. Check the main power supply.']
+    ]))
+    + plCard('Other lights', plList(['<b>ERR flashing slowly while running:</b> a minor error. The controller keeps running. A bad I/O module in the configuration is one cause.','<b>SL flashing:</b> serial port activity. That\'s normal communication, not a fault.']))
+    + plSrc(['sem221hw','sefaqled'],'The state table comes from the Schneider programming guide only; we couldn\'t find a second source for it.'),
+  scale:()=> '<div class="detail-desc" style="margin-bottom:8px;">Enter a signal and the range it maps to. Works for raw counts too: change the signal low and high to your module\'s counts.</div>'
+    + plIn('sig','Signal','mA or counts','plScaleUpd') + '<div style="display:flex;gap:8px;">'+plIn('inLo','Signal low','','plScaleUpd')+plIn('inHi','Signal high','','plScaleUpd')+'</div>'
+    + '<div style="display:flex;gap:8px;">'+plIn('outLo','Scaled low','units','plScaleUpd')+plIn('outHi','Scaled high','units','plScaleUpd')+'</div>'
+    + plIn('want','Optional: find the signal for this value','units','plScaleUpd')
+    + '<div id="pl-scale">'+plScaleOut()+'</div>'
+    + plCard('The formula', plList(['Value = Scaled low + (Signal − Signal low) ÷ (Signal high − Signal low) × (Scaled high − Scaled low)','Example: 0-100 psi on 4-20 mA. 12 mA is halfway (8 of 16 mA), so 50 psi.','4 mA is a "live zero". A real reading never drops to 0 mA, so 0 mA means something is broken, not that the process is at zero.']))
+    + plSrc(['ni420','imd420','tmtlz','bkne43','imdne43'],'Signal check bands are from NAMUR NE 43, as given by Beckhoff and Industrial Monitor Direct. Some transmitters use their own alarm levels (for example 3.5 or 23 mA); check the datasheet.'),
+  loop:()=> '<div class="detail-desc" style="margin-bottom:8px;">A 2-wire transmitter needs a minimum voltage across its terminals. Everything else in the loop takes its share first.</div>'
+    + plIn('vs','Loop supply','V','plLoopUpd') + plIn('vmin','Transmitter minimum voltage (datasheet)','V','plLoopUpd')
+    + plIn('rin','PLC / receiver input resistance','Ω','plLoopUpd') + plIn('rother','Other loads in series (meters, recorders, barriers)','Ω','plLoopUpd')
+    + plIn('rwire','Wire resistance, out and back','Ω','plLoopUpd') + plIn('imax','Check at this current','mA','plLoopUpd')
+    + '<div id="pl-loop">'+plLoopOut()+'</div>'
+    + plCard('Tips', plList(['Use 20 mA for a normal check. If the transmitter is set to drive a high alarm (for example 21 to 23 mA), check at that current so the alarm can actually reach the PLC.','Every series device adds its own drop: an extra meter or recorder means re-running this.','Wire resistance counts both conductors. Measure it, or get ohms per foot from the cable datasheet.','The transmitter minimum voltage is product-specific. Use the datasheet number.']))
+    + plSrc(['ni420','pr420']),
+  atrbl:()=> plCard('What the reading tells you', plTable(['Loop current','Likely meaning'],[
+      ['0 mA','Open loop: broken wire, loose terminal, blown fuse, or no loop supply'],['3.6 mA or less','Failure level (NE 43). Open loop, or the transmitter\'s fail-low alarm'],['3.8 to 4 mA','Under-range: process below the calibrated range'],['4 to 20 mA','Normal'],['20 to 20.5 mA','Over-range: process above the calibrated range'],['21 mA or more','Failure level (NE 43). Often the transmitter\'s fail-high alarm']
+    ]))
+    + plCard('Step by step', plList(['<b>Measure the real loop current.</b> Break the loop and put a meter in series on the mA range, or use a mA clamp meter. Compare it with what the PLC shows.','<b>Meter matches the PLC:</b> the signal is real. The problem is the transmitter, its range setting, or the process itself.','<b>Meter is right, PLC is wrong:</b> look at the PLC side: channel set to the wrong type or range, wrong scaling, or a bad channel.','<b>0 mA:</b> check loop supply voltage, fuses and terminals. Then work along the loop to find the open.','<b>Stuck at a failure level:</b> the transmitter is reporting a fault. Read its diagnostics (display or HART communicator).','<b>Reads low only near full scale:</b> the transmitter may be short of voltage. Measure across its terminals at high signal, and run the Loop voltage check.','<b>Jumpy or drifting:</b> look for loose, corroded or wet connections. An offset that changes with other equipment can be a ground loop; an isolator fixes it.']))
+    + plSrc(['pr420','ni420','imdne43','bkne43']),
   walk:()=> plCard('Work through it in this order', plList([
       '<b>No lights at all:</b> no power. Measure the supply at the PLC\'s power connector. CPU power and I/O field power may be separate supplies with separate LEDs.',
       '<b>Never finishes booting</b> (LEDs keep cycling): suspect a corrupt program or a failed processor. The same light pattern shows during a firmware update, so check that one isn\'t running.',
@@ -6788,8 +6899,74 @@ const PL_PAGES = {
       ['Inputs (I)','I0.0','IB0 / IW0 / ID0'],['Outputs (Q)','Q0.0','QB0 / QW0 / QD0'],['Memory (M)','M0.0','MB0 / MW0 / MD0'],['Data block','DB1.DBX0.0','DB1.DBB0 / DBW0 / DBD0']
     ]))
     + plCard('Reading an address', plList(['Bits are <b>byte.bit</b>, and bits run 0 to 7. <code>I0.7</code> is followed by <code>I1.0</code>.','<code>IW0</code> = input word at byte 0; <code>ID0</code> = input double word.','Data block offsets are byte offsets: <code>DB2.DBX4.0</code> = data block 2, byte 4, bit 0.','To use absolute DB addresses, the data block needs "Optimized block access" turned off in TIA Portal. Most programs use symbolic tag names instead.']))
-    + plSrc(['ads7','ptcs7'])
+    + plSrc(['ads7','ptcs7']),
+  click:()=> plCard('Memory types', plTable(['Type','What it is','Example'],[
+      ['X','Input point','X001'],['Y','Output point','Y001'],['C','Internal bit (control relay)','C1'],['T / TD','Timer done bit / current value','T1 / TD1'],['CT / CTD','Counter done bit / current value','CT1 / CTD1'],['DS / DD','Data register, 16-bit / 32-bit','DS1 / DD1'],['DF','Data register, floating point','DF1'],['SC / SD','System bit / register (read only)','SC1 / SD1']
+    ]))
+    + plCard('Reading an X or Y address', plList(['First digit = slot. <b>0</b> is the CPU, <b>1</b> is the first module to its right, and so on.','Last two digits = point number on that slot, starting at 01.','<code>X001</code> = CPU input 1. <code>X101</code> = input 1 on the slot 1 module. <code>Y203</code> = output 3 on slot 2.','CLICK numbers start at 1, not 0. There is no C0 or DS0.']))
+    + plSrc(['adclk','adclkf','adclkm']),
+  mitsu:()=> plCard('Devices', plTable(['Device','What it is','Counts in','Example'],[
+      ['X','Input','Octal','X0, X7, X10'],['Y','Output','Octal','Y0, Y7, Y10'],['M','Internal relay (bit)','Decimal','M0, M100'],['S','State relay (step bit)','Decimal','S0'],['T','Timer (contact + value)','Decimal','T0'],['C','Counter (contact + value)','Decimal','C0'],['D','Data register (word)','Decimal','D0, D100']
+    ]))
+    + plCard('Octal I/O trips people up', plList(['X and Y count in octal: there is no 8 or 9. After <code>X7</code> comes <code>X10</code>, and after <code>X77</code> comes <code>X100</code>.','So 16 inputs are <code>X0</code>-<code>X7</code> plus <code>X10</code>-<code>X17</code>, not X0-X15.','Everything else (M, S, T, C, D) counts in plain decimal, so <code>M8</code> and <code>D9</code> are real addresses.','M8000 and D8000 and up are system devices. Read them; don\'t use them as your own bits.']))
+    + plSrc(['mefaq','admit','imdmit']),
+  omron:()=> plCard('Memory areas', plTable(['Area','What it is','Example'],[
+      ['CIO','I/O and general bits','CIO 0.00'],['W','Work bits (scratch)','W0.00'],['H','Holding bits (kept at power off)','H100.00'],['D (DM)','Data memory words (kept at power off)','D100'],['A','Auxiliary: system flags','A200.11'],['TIM / CNT','Timer / counter','TIM 0, CNT 0']
+    ]))
+    + plCard('Reading an address', plList(['Bits are <b>word.bit</b>, and each word holds 16 bits, 00 to 15. <code>0.15</code> is followed by <code>1.00</code>.','Physical I/O lives in the CIO area. Which words it uses depends on the CPU and modules, so check the I/O table in CX-Programmer.','A timer or counter number gives you both the done flag (as a bit) and the present value (as a word).','Use W bits for scratch logic. Use H bits when a bit has to survive a power cycle.']))
+    + plSrc(['imdomr','iaomr'],'Which areas keep their value at power off comes from Industrial Monitor Direct only; check your CPU manual.'),
+  m221:()=> plCard('Objects', plTable(['Object','What it is','Example'],[
+      ['%Iy.z','Digital input','%I0.5'],['%Qy.z','Digital output','%Q3.4'],['%IWy.z','Analog input','%IW0.1'],['%Mi','Memory bit','%M25'],['%MWi','Memory word','%MW15'],['%Si / %SWi','System bit / word','%S8 / %SW30'],['%TMi','Timer','%TM5 (preset %TM5.P)'],['%Ci','Counter','%C2']
+    ]))
+    + plCard('Reading an I/O address', plList(['<b>y</b> is where the I/O lives: <b>0</b> = the controller, <b>1, 2, 3...</b> = expansion modules.','<b>z</b> is the channel on that controller or module, starting at 0.','<code>%I0.5</code> = input 5 on the controller. <code>%Q3.4</code> = output 4 on expansion module 3.','An HMI or SCADA over Modbus can\'t write %I or %Q directly. The program copies them to %M or %MW.']))
+    + plSrc(['sem221','imdm221','sefaq']),
+  xref:()=> [['First input',[['AB Logix','Local:1:I.Data.0'],['AB SLC / MicroLogix','I:1/0'],['Siemens','I0.0'],['CLICK','X001'],['Mitsubishi FX','X0'],['Omron CJ / CP','CIO word.bit (I/O table)'],['Modicon M221','%I0.0']]],
+      ['First output',[['AB Logix','Local:2:O.Data.0'],['AB SLC / MicroLogix','O:2/0'],['Siemens','Q0.0'],['CLICK','Y001'],['Mitsubishi FX','Y0'],['Omron CJ / CP','CIO word.bit (I/O table)'],['Modicon M221','%Q0.0']]],
+      ['Internal bit',[['AB Logix','a BOOL tag'],['AB SLC / MicroLogix','B3:0/0'],['Siemens','M0.0'],['CLICK','C1'],['Mitsubishi FX','M0'],['Omron CJ / CP','W0.00'],['Modicon M221','%M0']]],
+      ['Data word',[['AB Logix','an INT tag'],['AB SLC / MicroLogix','N7:0'],['Siemens','MW0'],['CLICK','DS1'],['Mitsubishi FX','D0'],['Omron CJ / CP','D0'],['Modicon M221','%MW0']]]
+    ].map(j=> plCard(j[0], plTable(['Brand','Address'], j[1]))).join('')
+    + plCard('What carries over', plList(['Every PLC does the same four jobs: inputs, outputs, internal bits and data words. Only the names change.','Learn the I/O pattern first. Once you can read the I/O, you can follow the program on any brand.','Watch the numbering: Siemens bits go 0-7, Omron 00-15, Mitsubishi I/O is octal, CLICK starts at 1.','Slot numbers here are only examples. Always check the I/O setup on the actual machine.']))
+    + '<p style="font-size:11px;color:var(--muted);line-height:1.5;margin-top:12px;">Each row comes from that brand\'s own Addressing card and its sources. Omron I/O words depend on the CPU and I/O table, so no fixed example is shown.</p>'
 };
+
+/* ---------- analog 4-20 mA ---------- */
+const plA = {sig:12, inLo:4, inHi:20, outLo:0, outHi:100, want:'', vs:24, vmin:12, rin:250, rother:0, rwire:0, imax:20};
+function plIn(k, label, unit, fn){ return '<div class="input-group"><label>'+label+(unit?' <span class="unit">('+unit+')</span>':'')+'</label><div class="input-row"><input type="number" inputmode="decimal" step="any" value="'+plA[k]+'" oninput="plA.'+k+'=this.value;'+fn+'()"></div></div>'; }
+function plN(v){ const n = parseFloat(v); return isFinite(n) ? n : NaN; }
+function plF(v){ if(!isFinite(v)) return '—'; const a = Math.abs(v); return a!==0 && a<1 ? v.toPrecision(4).replace(/\.?0+$/,'') : v.toFixed(2); }
+function plNe43(mA){
+  if(mA <= 3.6) return ['#b3261e','Failure, low (NE 43: 3.6 mA or less)','0 mA means an open loop, blown fuse or no supply. A value just under 3.6 mA may be the transmitter driving its own fail-low alarm.'];
+  if(mA < 3.8) return ['#b3261e','Not a valid reading','Below the NE 43 measuring range (3.8 to 20.5 mA) but above the failure level. Treat it as suspect.'];
+  if(mA < 4) return ['#b26a00','Under-range','Process is below the calibrated range. The transmitter is still working.'];
+  if(mA <= 20) return ['#1a9b4a','Normal','Inside the 4-20 mA range.'];
+  if(mA <= 20.5) return ['#b26a00','Over-range','Process is above the calibrated range. The transmitter is still working.'];
+  if(mA < 21) return ['#b3261e','Not a valid reading','Above the NE 43 measuring range but below the failure level. Treat it as suspect.'];
+  return ['#b3261e','Failure, high (NE 43: 21 mA or more)','The transmitter may be driving its fail-high alarm. Read its diagnostics.'];
+}
+function plScaleOut(){
+  const s = plN(plA.sig), a = plN(plA.inLo), b = plN(plA.inHi), c = plN(plA.outLo), d = plN(plA.outHi), w = plN(plA.want);
+  if(!(b!==a)) return '<div class="callout info">Signal low and high can\'t be the same.</div>';
+  const pct = (s - a)/(b - a)*100, val = c + (s - a)/(b - a)*(d - c);
+  let h = '<div class="result-block"><div class="result-label">Scaled value</div><div class="result-value">'+plF(val)+'</div><div class="result-alt">'+plF(pct)+'% of span</div></div>';
+  const isMA = a===4 && b===20;
+  if(isMA && isFinite(s)){
+    const st = plNe43(s);
+    h += '<div class="result-block"><div class="result-label">Signal check</div><div class="result-value" style="color:'+st[0]+';font-size:20px;">'+st[1]+'</div><div class="result-alt">'+st[2]+'</div></div>';
+    h += '<div class="result-block"><div class="result-label">Across a 250 Ω input</div><div class="result-value">'+plF(s*0.25)+' V</div><div class="result-alt">V = I × R. 4-20 mA through 250 Ω is 1-5 V.</div></div>';
+  }
+  if(isFinite(w) && d!==c){ const sw = a + (w - c)/(d - c)*(b - a); h += '<div class="result-block"><div class="result-label">Signal for '+plF(w)+'</div><div class="result-value">'+plF(sw)+(isMA?' mA':'')+'</div></div>'; }
+  return h;
+}
+function plScaleUpd(){ const d = document.getElementById('pl-scale'); if(d) d.innerHTML = plScaleOut(); }
+function plLoopOut(){
+  const vs = plN(plA.vs), vm = plN(plA.vmin), r = plN(plA.rin) + plN(plA.rother||0) + plN(plA.rwire||0), i = plN(plA.imax)/1000;
+  if(!(i>0) || !isFinite(r)) return '';
+  const need = vm + i*r, spare = vs - need, rmax = (vs - vm)/i, ok = spare >= 0;
+  return '<div class="result-block"><div class="result-label">Supply needed at '+plF(i*1000)+' mA</div><div class="result-value">'+plF(need)+' V</div><div class="result-alt">Transmitter '+plF(vm)+' V + loop drops '+plF(i*r)+' V ('+plF(r)+' Ω × '+plF(i*1000)+' mA)</div></div>'
+    + '<div class="result-block"><div class="result-label">'+(ok?'Spare voltage':'Short by')+'</div><div class="result-value" style="color:'+(ok?'#1a9b4a':'#b3261e')+'">'+plF(Math.abs(spare))+' V</div><div class="result-alt">'+(ok?'The loop can reach full scale.':'The transmitter runs out of voltage, so readings stop climbing before full scale.')+'</div></div>'
+    + '<div class="result-block"><div class="result-label">Most loop resistance this supply can drive</div><div class="result-value">'+plF(rmax)+' Ω</div><div class="result-alt">(Supply − transmitter minimum) ÷ current</div></div>';
+}
+function plLoopUpd(){ const d = document.getElementById('pl-loop'); if(d) d.innerHTML = plLoopOut(); }
 
 /* ---------- seal-in demo ---------- */
 function plSealEval(){ const iStop = (plSeal.stop || plSeal.broken) ? 0 : 1, iStart = plSeal.start ? 1 : 0; plSeal.motor = !!(iStop && (iStart || plSeal.motor)); return {iStop, iStart}; }
