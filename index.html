@@ -142,7 +142,7 @@
   .card-calc-badge.read { background:var(--steel); }
   .detail-back {
     background:none; border:none; color:var(--brand); font-size:14px;
-    font-weight:600; padding:0 0 12px; cursor:pointer; display:flex; align-items:center; gap:4px;
+    font-weight:600; padding:0 0 12px; cursor:pointer; display:flex; align-items:center; gap:4px; min-height:44px;
   }
   .detail-back:active { opacity:.6; }
   .detail-header {
@@ -169,7 +169,7 @@
   .calc-buttons { display:flex; gap:6px; }
   .calc-btn {
     background:none; border:1px solid var(--border); color:var(--muted);
-    font-size:11px; padding:4px 10px; border-radius:6px; cursor:pointer; font-weight:600;
+    font-size:12px; padding:4px 12px; border-radius:6px; cursor:pointer; font-weight:600; min-height:36px;
   }
   .calc-btn:active { background:var(--bg); }
   .calc-btn.primary { background:var(--brand); color:#fff; border-color:var(--brand); }
@@ -532,6 +532,12 @@ const CATEGORIES = [
   { id:'fluid', name:'Fluid' },
 ];
 
+/* RELEASE-FIXES-2026-12-13: shared rounding + constants */
+const ATM_PSI = 14.696;   /* standard atmosphere, psi (NIST SP 811: 101.325 kPa) */
+function R2(x){ x = Number(x); if(!isFinite(x)) return '—'; const a = Math.abs(x);
+  if(a !== 0 && a < 0.01) return String(Number(x.toPrecision(4)));
+  const r = Math.round((x + Math.sign(x)*Number.EPSILON*Math.max(1,a)) * 100) / 100;
+  return r.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}); }
 const FORMULAS = [
   // LAWS
   { id:'pascal_law', cat:'laws', title:"Pascal's Law", formula:'P = F ÷ A  (equal in all directions)',
@@ -540,26 +546,26 @@ const FORMULAS = [
   { id:'bernoulli', cat:'laws', title:"Bernoulli's Equation", formula:'P + ½ρV² + ρgh = constant',
     description:"Along a streamline in steady flow, the sum of pressure, kinetic energy per unit volume, and potential energy per unit volume is constant. Velocity increases (smaller pipe) → pressure decreases. Explains venturi effect, pitot tubes, pressure drop (energy converted to heat) at restrictions. In hydraulics, kinetic energy is being converted to/from pressure energy at orifices.",
     inputs:[
-      { id:'P1', label:'Inlet pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
+      { id:'P1', label:'Inlet pressure', unit:'PSI', allowNeg:true, units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
       { id:'V1', label:'Inlet velocity', unit:'ft/sec', units:[{name:'ft/sec',factor:1},{name:'m/sec',factor:1/0.3048}] },
       { id:'V2', label:'Outlet velocity', unit:'ft/sec', units:[{name:'ft/sec',factor:1},{name:'m/sec',factor:1/0.3048}] },
       { id:'SG', label:'Fluid SG', unit:'', default:0.87 },
     ],
     calc:({P1,V1,V2,SG})=>{
       const rho=62.4*SG; const dP=(rho/(144*2*32.2))*(V1*V1-V2*V2); const P2=P1+dP;
-      return { value:P2, unit:'PSI', alt:`ΔP = ${dP.toFixed(2)} PSI · ${(P2*0.0689).toFixed(2)} bar` };
+      return { value:P2, unit:'PSI', alt:`ΔP = ${R2(dP)} PSI · ${R2((P2/14.503774))} bar` };
     },
     extra:['Daniel Bernoulli, 1738','For incompressible, inviscid, steady flow','Real fluids have friction — add the heat out from friction','Calc assumes horizontal flow'] },
   { id:'continuity', cat:'laws', title:'Continuity Equation', formula:'A₁V₁ = A₂V₂  (Q = constant)',
     description:"For incompressible fluid in steady flow, mass flow rate is constant. Volume flow = Area × Velocity. When pipe area decreases, velocity increases proportionally. Why fluid speeds up through restrictions and why suction lines must be larger than pressure lines.",
     inputs:[
-      { id:'A1', label:'Inlet area', unit:'in²', units:[{name:'in²',factor:1},{name:'cm²',factor:0.155}] },
+      { id:'A1', label:'Inlet area', unit:'in²', units:[{name:'in²',factor:1},{name:'cm²',factor:1/6.4516}] },
       { id:'V1', label:'Inlet velocity', unit:'ft/sec', units:[{name:'ft/sec',factor:1},{name:'m/sec',factor:1/0.3048}] },
-      { id:'A2', label:'Outlet area', unit:'in²', units:[{name:'in²',factor:1},{name:'cm²',factor:0.155}] },
+      { id:'A2', label:'Outlet area', unit:'in²', units:[{name:'in²',factor:1},{name:'cm²',factor:1/6.4516}] },
     ],
     calc:({A1,V1,A2})=>{
       const V2=(A1*V1)/A2; const r=A1/A2;
-      return { value:V2, unit:'ft/sec', alt:`Area ratio ${r.toFixed(2)}:1 · ${(V2*0.3048).toFixed(2)} m/s` };
+      return { value:V2, unit:'ft/sec', alt:`Area ratio ${R2(r)}:1 · ${R2((V2*0.3048))} m/s` };
     }},
   { id:'energy_conservation', cat:'laws', title:'Conservation of Energy', formula:'E_in = E_out + Heat Out',
     description:"Energy cannot be created or destroyed, only converted. Mechanical → hydraulic → mechanical. All inefficiencies become HEAT. Every hydraulic system needs heat rejection — that heat doesn't disappear, it shows up as fluid temperature rise.",
@@ -567,24 +573,26 @@ const FORMULAS = [
   { id:'boyle_law', cat:'laws', title:"Boyle's Law", formula:'P₁V₁ = P₂V₂  (T constant)',
     description:"At constant temperature, pressure of a fixed gas mass is inversely proportional to volume. Governs accumulator behavior during slow charge/discharge. Compress gas, pressure rises proportionally.",
     inputs:[
-      { id:'P1', label:'Initial P (pre-charge)', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'V1', label:'Initial volume', unit:'gal', units:[{name:'gal',factor:1},{name:'L',factor:0.2642}] },
-      { id:'P2', label:'Final pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
+      { id:'P1', label:'Initial P (pre-charge)', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'V1', label:'Initial volume', unit:'gal', units:[{name:'gal',factor:1},{name:'L',factor:1/3.785411784}] },
+      { id:'P2', label:'Final pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
     ],
     calc:({P1,V1,P2})=>{
-      const V2=(P1*V1)/P2; const dV=V1-V2;
-      return { value:V2, unit:'gal', alt:`Compressed · Usable: ${dV.toFixed(3)} gal (${(dV*3.785).toFixed(3)} L)` };
+      const V2=((P1+ATM_PSI)*V1)/(P2+ATM_PSI); const dV=V1-V2;
+      return { value:V2, unit:'gal', alt:`Gas volume at P₂ · Oil taken in: ${R2(dV)} gal (${R2(dV*3.785411784)} L)<br>Gauge pressures in; the math adds 14.696 to work in absolute (psia).` };
     }},
-  { id:'charles_law', cat:'laws', title:"Charles's Law", formula:'V₁/T₁ = V₂/T₂  (P constant)',
-    description:"At constant pressure, gas volume is proportional to absolute temperature. Affects accumulator pre-charge with ambient temperature changes — pre-charge set cold reads higher when hot.",
+  { id:'charles_law', cat:'laws', title:"Gas Temperature Law (Pre-charge vs Temp)", formula:'P₁/T₁ = P₂/T₂  (V constant, absolute P and T)',
+    description:"In a closed accumulator the gas volume can't change, so its absolute pressure rises and falls with absolute temperature. That is Gay-Lussac's (Amontons's) law. It is often loosely called Charles's law, which is the constant-pressure version (V₁/T₁ = V₂/T₂). Pre-charge set cold reads higher when hot.",
+    extra:['Enter gauge pressure and °F. The math converts to psia (+14.696) and °R (+459.67), then back to gauge.','Sources: OpenStax Chemistry 2e 9.2 (Amontons\'s/Gay-Lussac\'s law, Charles\'s law); OpenStax College Physics 2e 13.3 ("absolute pressure and absolute temperature must be used").'],
     inputs:[
-      { id:'P1', label:'Pre-charge P (cold)', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'T1', label:'Temp at pre-charge', unit:'°F' },
-      { id:'T2', label:'Operating temp', unit:'°F' },
+      { id:'P1', label:'Pre-charge P (cold)', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'T1', label:'Temp at pre-charge', unit:'°F', allowNeg:true },
+      { id:'T2', label:'Operating temp', unit:'°F', allowNeg:true },
     ],
     calc:({P1,T1,T2})=>{
-      const T1R=T1+459.67; const T2R=T2+459.67; const P2=P1*(T2R/T1R);
-      return { value:P2, unit:'PSI', alt:`Change: +${(P2-P1).toFixed(1)} PSI from temp rise` };
+      const T1R=T1+459.67; const T2R=T2+459.67; if(!(T1R>0) || !(T2R>0)) return {value:null};
+      const P2=(P1+ATM_PSI)*(T2R/T1R)-ATM_PSI; const d=P2-P1;
+      return { value:P2, unit:'PSI', alt:`Change: ${d>=0?'+':'−'}${R2(Math.abs(d))} PSI from the temperature ${d>=0?'rise':'drop'}` };
     }},
   { id:'newton_2nd', cat:'laws', title:"Newton's 2nd Law (F = m × a)", formula:'F = m × a  ·  m = W ÷ 32.174',
     description:"How much extra force it takes to speed a load up (or slow it down). Enter the load's weight, its starting and ending speed, and either how long or how far it takes to get there. The calculator works out mass, acceleration and force step by step.",
@@ -604,7 +612,7 @@ const FORMULAS = [
     ],
     calc:({W,v1,v2,t,d})=>{
       const g=32.174;
-      const f=x=>{ const a=Math.abs(x); if(a===0) return '0'; return a<1 ? String(Number(x.toPrecision(4))) : (Math.round((x+Number.EPSILON)*100)/100).toFixed(2); };
+      const f=x=>{ const a=Math.abs(x); if(a===0) return '0'; return a<1 ? String(Number(x.toPrecision(4))) : R2((Math.round((x+Number.EPSILON)*100)/100)); };
       const has=x=>x!==null && x!==undefined && !isNaN(x);
       if(!(W>0) || v1<0 || v2<0 || v1===v2) return {value:null};
       const useT = has(t) && t>0, useD = !useT && has(d) && d>0;
@@ -638,20 +646,20 @@ const FORMULAS = [
     ],
     calc:({h})=>{
       const V=Math.sqrt(2*32.174*h);
-      return { value:V, unit:'ft/sec', alt:`Theoretical max exit velocity · ${(V*0.3048).toFixed(2)} m/s` };
+      return { value:V, unit:'ft/sec', alt:`Theoretical max exit velocity · ${R2((V*0.3048))} m/s` };
     }},
   { id:'darcy_weisbach', cat:'laws', title:'Darcy-Weisbach (Line Pressure Drop)', formula:'ΔP = f × (L/D) × (ρV²/2)',
     description:"Pressure drop in pipe due to friction. f = friction factor (depends on Re and roughness). Critical for line sizing — keep line ΔP below 5% of working pressure to avoid excessive heat.",
     inputs:[
       { id:'L', label:'Line length', unit:'ft', units:[{name:'ft',factor:1},{name:'m',factor:3.281}] },
-      { id:'D', label:'Inside diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
+      { id:'D', label:'Inside diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
       { id:'V', label:'Velocity', unit:'ft/sec', units:[{name:'ft/sec',factor:1},{name:'m/sec',factor:1/0.3048}] },
       { id:'f', label:'Friction factor', unit:'', default:0.04 },
       { id:'SG', label:'Fluid SG', unit:'', default:0.87 },
     ],
     calc:({L,D,V,f,SG})=>{
       const dP=f*(L/(D/12))*(62.4*SG*V*V)/(2*32.2*144);
-      return { value:dP, unit:'PSI', alt:`${(dP*0.0689).toFixed(2)} bar · Heat if >5% working P` };
+      return { value:dP, unit:'PSI', alt:`${R2((dP/14.503774))} bar · Heat if >5% working P` };
     },
     extra:['Typical f: 0.02–0.05','Re<2000 laminar: f = 64/Re','Turbulent: use Moody diagram','Fittings add 30–50× pipe ID equiv length'] },
 
@@ -660,25 +668,25 @@ const FORMULAS = [
     description:"Pressure is force per unit area. Foundation of Pascal's Law.",
     inputs:[
       { id:'F', label:'Force', unit:'lb', units:[{name:'lb',factor:1},{name:'N',factor:0.2248}] },
-      { id:'A', label:'Area', unit:'in²', units:[{name:'in²',factor:1},{name:'cm²',factor:0.155}] },
+      { id:'A', label:'Area', unit:'in²', units:[{name:'in²',factor:1},{name:'cm²',factor:1/6.4516}] },
     ],
-    calc:({F,A})=>{ const psi=F/A; return { value:psi, unit:'PSI', alt:`${(psi*0.0689).toFixed(2)} bar` }; }},
+    calc:({F,A})=>{ const psi=F/A; return { value:psi, unit:'PSI', alt:`${R2((psi/14.503774))} bar` }; }},
   { id:'force_basic', cat:'fundamentals', title:'Force (Pressure × Area)', formula:'F = P × A',
     description:"Force from hydraulic pressure on a given area.",
     inputs:[
-      { id:'P', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'A', label:'Area', unit:'in²', units:[{name:'in²',factor:1},{name:'cm²',factor:0.155}] },
+      { id:'P', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'A', label:'Area', unit:'in²', units:[{name:'in²',factor:1},{name:'cm²',factor:1/6.4516}] },
     ],
-    calc:({P,A})=>{ const lb=P*A; return { value:lb, unit:'lb', alt:`${(lb*4.448).toFixed(0)} N · ${(lb/2000).toFixed(2)} tons` }; }},
+    calc:({P,A})=>{ const lb=P*A; return { value:lb, unit:'lb', alt:`${R2((lb*4.4482216))} N · ${R2((lb/2000))} tons` }; }},
   { id:'area_from_dia', cat:'fundamentals', title:'Area from Diameter', formula:'A = 0.7854 × D²',
     description:"Circular area (π/4 × D²). Use for bore, rod, or orifice.",
-    inputs:[{ id:'D', label:'Diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] }],
+    inputs:[{ id:'D', label:'Diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] }],
     calc:({D})=>({ value:0.7854*D*D, unit:'in²' })},
   { id:'velocity_line', cat:'fundamentals', title:'Flow Velocity in Line', formula:'V = (GPM × 0.3208) ÷ A',
     description:"Oil speed in a line. Suggested limits: suction 2–4 ft/sec, return 10–15 ft/sec, pressure lines 15–20 ft/sec at 500–2000 PSI, about 25 ft/sec over 3000 PSI. Sources differ between 2000 and 3000 PSI (see Rules of Thumb). Check component data sheets.",
     inputs:[
-      { id:'GPM', label:'Flow', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:0.2642}] },
-      { id:'A', label:'Pipe area', unit:'in²', units:[{name:'in²',factor:1},{name:'cm²',factor:0.155}] },
+      { id:'GPM', label:'Flow', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:1/3.785411784}] },
+      { id:'A', label:'Pipe area', unit:'in²', units:[{name:'in²',factor:1},{name:'cm²',factor:1/6.4516}] },
     ],
     calc:({GPM,A})=>{
       const v=(GPM*0.3208)/A;
@@ -687,24 +695,24 @@ const FORMULAS = [
               : v<=20 ? 'OK for pressure lines 500–2000 PSI · too fast for suction or return'
               : v<=25 ? '⚠ Only for pressure lines over 3000 PSI (sources differ at 2000–3000)'
               : '⚠ Too fast for any line · go up a size';
-      return { value:v, unit:'ft/sec', alt:`${(v*0.3048).toFixed(2)} m/s · ${s}` };
+      return { value:v, unit:'ft/sec', alt:`${R2((v*0.3048))} m/s · ${s}` };
     }},
 
   // POWER
   { id:'hyd_hp', cat:'power', title:'Hydraulic Horsepower', formula:'HP = (PSI × GPM) ÷ 1714',
     description:"Theoretical hydraulic HP delivered by fluid.",
     inputs:[
-      { id:'PSI', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'GPM', label:'Flow', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:0.2642}] },
+      { id:'PSI', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'GPM', label:'Flow', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:1/3.785411784}] },
     ],
-    calc:({PSI,GPM})=>{ const hp=(PSI*GPM)/1714; return { value:hp, unit:'HP', alt:`${(hp*0.7457).toFixed(2)} kW` }; }},
+    calc:({PSI,GPM})=>{ const hp=(PSI*GPM)/1714; return { value:hp, unit:'HP', alt:`${R2((hp*0.745699872))} kW` }; }},
   { id:'hyd_kw', cat:'power', title:'Hydraulic Power (Metric)', formula:'kW = (bar × LPM) ÷ 600',
     description:"Metric equivalent.",
     inputs:[
       { id:'bar', label:'Pressure', unit:'bar', units:[{name:'bar',factor:1},{name:'PSI',factor:0.0689}] },
       { id:'LPM', label:'Flow', unit:'LPM', units:[{name:'LPM',factor:1},{name:'GPM',factor:3.785}] },
     ],
-    calc:({bar,LPM})=>{ const kw=(bar*LPM)/600; return { value:kw, unit:'kW', alt:`${(kw*1.341).toFixed(2)} HP` }; }},
+    calc:({bar,LPM})=>{ const kw=(bar*LPM)/600; return { value:kw, unit:'kW', alt:`${R2((kw/0.745699872))} HP` }; }},
   { id:'lin_hp', cat:'power', title:'Mechanical Linear Horsepower', formula:'HP = F × ft/min ÷ 33,000',
     description:"Power to push or pull a load in a straight line at a steady speed: a cylinder, a slide, a conveyor, a winch. Enter the force if you know it. If you don't, enter the load's weight, friction and slope, and the calculator builds the force for you.",
     extra:[
@@ -718,12 +726,12 @@ const FORMULAS = [
       { id:'F', label:'Force, if known', unit:'lb', units:[{name:'lb',factor:1},{name:'US ton',factor:2000},{name:'N',factor:0.224809}], optional:true, hint:'Leave blank to build it from weight, friction and slope below.' },
       { id:'W', label:'Load weight', unit:'lb', units:[{name:'lb',factor:1},{name:'US ton',factor:2000},{name:'kg',factor:2.20462}], optional:true, hint:'Used when force is blank.' },
       { id:'mu', label:'Friction coefficient μ', unit:'μ', default:0, hint:'0 for none. From the datasheet for your guides, rollers or pads.' },
-      { id:'ang', label:'Slope angle', unit:'°', default:0, hint:'0 level · 90 straight up · negative going downhill.' },
+      { id:'ang', label:'Slope angle', unit:'°', default:0, allowNeg:true, hint:'0 level · 90 straight up · negative going downhill.' },
       { id:'v', label:'Speed', unit:'ft/min', units:[{name:'ft/min',factor:1},{name:'in/sec',factor:5},{name:'ft/sec',factor:60},{name:'m/sec',factor:196.850}] },
       { id:'eff', label:'Drive efficiency', unit:'%', default:100, hint:'Gearbox, chain, screw etc. 100 = power at the load only.' },
     ],
     calc:({F,W,mu,ang,v,eff})=>{
-      const f=x=>{ const a=Math.abs(x); if(a===0) return '0'; return a<1 ? String(Number(x.toPrecision(4))) : (Math.round((x+Number.EPSILON)*100)/100).toFixed(2); };
+      const f=x=>{ const a=Math.abs(x); if(a===0) return '0'; return a<1 ? String(Number(x.toPrecision(4))) : R2((Math.round((x+Number.EPSILON)*100)/100)); };
       const has=x=>x!==null && x!==undefined && !isNaN(x);
       if(!(v>0) || !(eff>0) || eff>100 || mu<0 || ang<-90 || ang>90) return {value:null};
       const steps=[]; let Fn;
@@ -741,7 +749,7 @@ const FORMULAS = [
       }
       const n=steps.length+1;
       const HP=Fn*v/33000, HPin=HP/(eff/100);
-      steps.push(`<b>Step ${n} · Power at the load</b><br>HP = F × speed ÷ 33,000 = ${f(Fn)} × ${f(v)} ft/min ÷ 33,000 = <b>${f(HP)} HP</b><br><span class="step-why">Force × distance per minute is work per minute in ft·lbf. 33,000 ft·lbf per minute is one horsepower. That is ${f(HP*0.7457)} kW.</span>`);
+      steps.push(`<b>Step ${n} · Power at the load</b><br>HP = F × speed ÷ 33,000 = ${f(Fn)} × ${f(v)} ft/min ÷ 33,000 = <b>${f(HP)} HP</b><br><span class="step-why">Force × distance per minute is work per minute in ft·lbf. 33,000 ft·lbf per minute is one horsepower. That is ${f(HP*0.745699872)} kW.</span>`);
       if(eff<100) steps.push(`<b>Step ${n+1} · Power into the drive</b><br>HP in = ${f(HP)} ÷ ${f(eff/100)} = <b>${f(HPin)} HP</b><br><span class="step-why">The drive turns ${f(100-eff)}% of its input into heat, so it needs more power going in than the load receives.</span>`);
       return { value:HPin, display:f(HPin), unit:eff<100?'HP input':'HP', alt:'<div class="fma-steps">'+steps.map(x=>'<div class="fma-step">'+x+'</div>').join('')+'</div>' };
     }},
@@ -749,16 +757,16 @@ const FORMULAS = [
     description:"Heat from inefficiency. Critical for cooler sizing.",
     inputs:[
       { id:'HP', label:'Input HP', unit:'HP' },
-      { id:'Eff', label:'Efficiency (0-1)', unit:'', default:0.85 },
+      { id:'Eff', label:'Efficiency (0.85 or 85%)', eff:true, unit:'', default:0.85 },
     ],
-    calc:({HP,Eff})=>{ const btu=(1-Eff)*HP*2545; return { value:btu, unit:'BTU/hr', alt:`${(btu/3.412).toFixed(0)} W · ${(btu/12000).toFixed(2)} ton AC` }; }},
+    calc:({HP,Eff})=>{ const btu=(1-Eff)*HP*2545; return { value:btu, unit:'BTU/hr', alt:`${R2((btu/3.412142))} W · ${R2((btu/12000))} ton AC` }; }},
 
   { id:'valve_heat', cat:'power', title:'Heat Out Across a Valve', formula:'BTU/hr = (ΔP × GPM ÷ 1714) × 2545',
     description:"Pressure drop across a valve, orifice or relief valve does no work, so all of that hydraulic power is converted to heat. Use it to see how much heat one component puts into the oil.",
     extra:['A relief valve dumping full pump flow: use the relief setting as ΔP and the full flow. The result equals the pump\'s whole hydraulic HP converted to heat.','Add up the heat from every valve, orifice and relief in the circuit when sizing a cooler.','Uses the shop constants 1714 and 2545. Exact values differ by about 0.03%.'],
     inputs:[
-      { id:'dP', label:'Pressure drop across the valve', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'Q', label:'Flow through the valve', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:0.2642}] },
+      { id:'dP', label:'Pressure drop across the valve', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'Q', label:'Flow through the valve', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:1/3.785411784}] },
     ],
     calc:({dP,Q})=>{
       if (!(dP>=0) || !(Q>=0)) return {value:null};
@@ -776,15 +784,15 @@ const FORMULAS = [
     extra:['Needed force = load × (1 + friction allowance). Friction allowance is a rule of thumb (about 5–10% for packing/seal friction).','Usable pressure = available pressure ÷ (1 + pressure-drop allowance). Leave at 0 if your line and valve drops are already out of the number.','Hydraulic HP = PSI × GPM ÷ 1714. Divide by pump efficiency to get input HP.','Retract check assumes the same load and the same pump flow as extend.'],
     inputs:[
       { id:'load', label:'Load', unit:'lb', units:[{name:'lb',factor:1},{name:'US ton',factor:2000}] },
-      { id:'PSI', label:'Available pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}], hint:'Pressure at the pump, e.g. relief setting or what the system holds under load.' },
+      { id:'PSI', label:'Available pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}], hint:'Pressure at the pump, e.g. relief setting or what the system holds under load.' },
       { id:'speed', label:'Required speed', unit:'in/sec', units:[{name:'in/sec',factor:1},{name:'ft/min',factor:0.2},{name:'in/min',factor:1/60}] },
       { id:'fric', label:'Friction allowance', unit:'%', default:10, hint:'Rule of thumb: 5–10% of force for packing friction (10% = cautious end).' },
       { id:'dp', label:'Pressure-drop allowance', unit:'%', default:0, hint:'Extra pressure for line and valve drops. Rule of thumb only, not a confirmed figure. Use your circuit\'s actual drop if you know it.' },
-      { id:'D_rod', label:'Rod diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}], optional:true, hint:'Enter to check retract force and speed.' },
+      { id:'D_rod', label:'Rod diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}], optional:true, hint:'Enter to check retract force and speed.' },
     ],
     calc:({load,PSI,speed,fric,dp,D_rod})=>{
       if (!(load>0) || !(PSI>0) || !(speed>0) || fric<0 || dp<0) return {value:null};
-      const r2 = x => (Math.round(Math.round(x*1000)/1000*100 + 1e-9)/100).toFixed(2);
+      const r2 = x => R2((Math.round(Math.round(x*1000)/1000*100 + 1e-9)/100));
       const Fneed = load*(1+fric/100);
       const Pus = PSI/(1+dp/100);
       const A = Fneed/Pus;                       // in²
@@ -812,75 +820,75 @@ const FORMULAS = [
   { id:'cyl_extend_force', cat:'cylinder', title:'Cylinder Extend Force', formula:'F = PSI × A_bore',
     description:"Extension force uses full bore area.",
     inputs:[
-      { id:'PSI', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
+      { id:'PSI', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
     ],
     calc:({PSI,D_bore})=>{
       const A=0.7854*D_bore*D_bore; const lb=PSI*A;
-      return { value:lb, unit:'lb', alt:`Area: ${A.toFixed(2)} in² · ${(lb/2000).toFixed(2)} tons · ${(lb*4.448).toFixed(0)} N` };
+      return { value:lb, unit:'lb', alt:`Area: ${R2(A)} in² · ${R2((lb/2000))} tons · ${R2((lb*4.4482216))} N` };
     }},
   { id:'cyl_retract_force', cat:'cylinder', title:'Cylinder Retract Force', formula:'F = PSI × (A_bore − A_rod)',
     description:"Annular area — bore minus rod.",
     inputs:[
-      { id:'PSI', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
-      { id:'D_rod', label:'Rod diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
+      { id:'PSI', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
+      { id:'D_rod', label:'Rod diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
     ],
     calc:({PSI,D_bore,D_rod})=>{
       const A=0.7854*(D_bore*D_bore-D_rod*D_rod); const lb=PSI*A;
-      return { value:lb, unit:'lb', alt:`Annular: ${A.toFixed(2)} in² · ${(lb/2000).toFixed(2)} tons` };
+      return { value:lb, unit:'lb', alt:`Annular: ${R2(A)} in² · ${R2((lb/2000))} tons` };
     }},
   { id:'cyl_extend_speed', cat:'cylinder', title:'Cylinder Extend Speed', formula:'V = (GPM × 231) ÷ A_bore',
     description:"Extension speed. 231 = cubic inches per US gallon.",
     inputs:[
-      { id:'GPM', label:'Flow to cyl', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:0.2642}] },
-      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
+      { id:'GPM', label:'Flow to cyl', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:1/3.785411784}] },
+      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
     ],
     calc:({GPM,D_bore})=>{
       const A=0.7854*D_bore*D_bore; const ipm=(GPM*231)/A;
-      return { value:ipm, unit:'in/min', alt:`${(ipm/12).toFixed(2)} ft/min · ${(ipm*0.0254).toFixed(3)} m/min` };
+      return { value:ipm, unit:'in/min', alt:`${R2((ipm/12))} ft/min · ${R2((ipm*0.0254))} m/min` };
     }},
   { id:'cyl_retract_speed', cat:'cylinder', title:'Cylinder Retract Speed', formula:'V = (GPM × 231) ÷ (A_bore − A_rod)',
     description:"Faster than extend (smaller effective area).",
     inputs:[
-      { id:'GPM', label:'Flow to cyl', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:0.2642}] },
-      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
-      { id:'D_rod', label:'Rod diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
+      { id:'GPM', label:'Flow to cyl', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:1/3.785411784}] },
+      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
+      { id:'D_rod', label:'Rod diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
     ],
     calc:({GPM,D_bore,D_rod})=>{
       const A=0.7854*(D_bore*D_bore-D_rod*D_rod); const ipm=(GPM*231)/A;
-      return { value:ipm, unit:'in/min', alt:`${(ipm/12).toFixed(2)} ft/min` };
+      return { value:ipm, unit:'in/min', alt:`${R2((ipm/12))} ft/min` };
     }},
   { id:'cyl_regen_force', cat:'cylinder', title:'Regen Extend Force', formula:'F = PSI × A_rod',
     description:"Regen: rod-end joins cap-end. Net = rod area only. Faster, less force.",
     inputs:[
-      { id:'PSI', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'D_rod', label:'Rod diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
+      { id:'PSI', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'D_rod', label:'Rod diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
     ],
     calc:({PSI,D_rod})=>{
       const A=0.7854*D_rod*D_rod; const lb=PSI*A;
-      return { value:lb, unit:'lb', alt:`Rod area: ${A.toFixed(2)} in² · ${(lb/2000).toFixed(2)} tons` };
+      return { value:lb, unit:'lb', alt:`Rod area: ${R2(A)} in² · ${R2((lb/2000))} tons` };
     }},
   { id:'cyl_intensify', cat:'cylinder', title:'Intensification Ratio', formula:'Ratio = A_bore ÷ A_rod',
     description:"Pressure intensification on rod side when cap blocked. DANGER.",
     inputs:[
-      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
-      { id:'D_rod', label:'Rod diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
-      { id:'P_cap', label:'Cap P (optional)', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}], default:0 },
+      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
+      { id:'D_rod', label:'Rod diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
+      { id:'P_cap', label:'Cap P (optional)', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}], default:0 },
     ],
     calc:({D_bore,D_rod,P_cap})=>{
       const r=(D_bore*D_bore)/(D_rod*D_rod);
-      return { value:r, unit:':1', alt:P_cap>0?`Rod intensified P: ${(P_cap*r).toFixed(0)} PSI`:'' };
+      return { value:r, unit:':1', alt:P_cap>0?`Rod intensified P: ${R2((P_cap*r))} PSI`:'' };
     }},
   { id:'cyl_volume', cat:'cylinder', title:'Cylinder Volume', formula:'V = A_bore × Stroke ÷ 231',
     description:"Volume to fully extend.",
     inputs:[
-      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
-      { id:'Stroke', label:'Stroke', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
+      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
+      { id:'Stroke', label:'Stroke', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
     ],
     calc:({D_bore,Stroke})=>{
       const A=0.7854*D_bore*D_bore; const gal=(A*Stroke)/231;
-      return { value:gal, unit:'gal', alt:`${(gal*3.785).toFixed(2)} L · ${(A*Stroke).toFixed(1)} in³` };
+      return { value:gal, unit:'gal', alt:`${R2((gal*3.785411784))} L · ${R2((A*Stroke))} in³` };
     }},
 
   // PUMPS
@@ -888,107 +896,107 @@ const FORMULAS = [
     description:"Theoretical output. Actual is less by vol eff.",
     inputs:[
       { id:'RPM', label:'Drive speed', unit:'RPM' },
-      { id:'Disp', label:'Displacement', unit:'in³/rev', units:[{name:'in³/rev',factor:1},{name:'cc/rev',factor:0.0610}] },
+      { id:'Disp', label:'Displacement', unit:'in³/rev', units:[{name:'in³/rev',factor:1},{name:'cc/rev',factor:1/16.387064}] },
     ],
-    calc:({RPM,Disp})=>{ const g=(RPM*Disp)/231; return { value:g, unit:'GPM', alt:`${(g*3.785).toFixed(2)} LPM` }; }},
+    calc:({RPM,Disp})=>{ const g=(RPM*Disp)/231; return { value:g, unit:'GPM', alt:`${R2((g*3.785411784))} LPM` }; }},
   { id:'pump_actual_flow', cat:'pump', title:'Actual Pump Flow', formula:'GPM = GPM_th × Vol_Eff',
     description:"<85% vol eff = worn pump.",
     inputs:[
-      { id:'GPM_th', label:'Theoretical', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:0.2642}] },
-      { id:'Vol_Eff', label:'Vol eff (0-1)', unit:'', default:0.92 },
+      { id:'GPM_th', label:'Theoretical', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:1/3.785411784}] },
+      { id:'Vol_Eff', label:'Vol eff (0.85 or 85%)', eff:true, unit:'', default:0.92 },
     ],
-    calc:({GPM_th,Vol_Eff})=>{ const g=GPM_th*Vol_Eff; return { value:g, unit:'GPM', alt:`${(g*3.785).toFixed(2)} LPM · Leakage (slip): ${(GPM_th-g).toFixed(2)} GPM` }; }},
+    calc:({GPM_th,Vol_Eff})=>{ const g=GPM_th*Vol_Eff; return { value:g, unit:'GPM', alt:`${R2((g*3.785411784))} LPM · Leakage (slip): ${R2((GPM_th-g))} GPM` }; }},
   { id:'pump_vol_eff', cat:'pump', title:'Volumetric Efficiency', formula:'Vol_Eff = GPM_act ÷ GPM_th',
     description:"Pump health. New: ~95%. Worn: <85%.",
     inputs:[
-      { id:'GPM_act', label:'Measured', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:0.2642}] },
-      { id:'GPM_th', label:'Theoretical', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:0.2642}] },
+      { id:'GPM_act', label:'Measured', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:1/3.785411784}] },
+      { id:'GPM_th', label:'Theoretical', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:1/3.785411784}] },
     ],
     calc:({GPM_act,GPM_th})=>{ const e=(GPM_act/GPM_th)*100; const s=e>=90?'✓ Healthy':e>=80?'⚠ Acceptable':'✗ Worn'; return { value:e, unit:'%', alt:s }; }},
   { id:'pump_input_torque', cat:'pump', title:'Pump Input Torque', formula:'T = (PSI × Disp) ÷ (6.28 × Mech_Eff)',
     description:"Required shaft torque.",
     inputs:[
-      { id:'PSI', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'Disp', label:'Displacement', unit:'in³/rev', units:[{name:'in³/rev',factor:1},{name:'cc/rev',factor:0.0610}] },
-      { id:'Mech_Eff', label:'Mech eff (0-1)', unit:'', default:0.90 },
+      { id:'PSI', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'Disp', label:'Displacement', unit:'in³/rev', units:[{name:'in³/rev',factor:1},{name:'cc/rev',factor:1/16.387064}] },
+      { id:'Mech_Eff', label:'Mech eff (0.85 or 85%)', eff:true, unit:'', default:0.90 },
     ],
-    calc:({PSI,Disp,Mech_Eff})=>{ const t=(PSI*Disp)/(6.28*Mech_Eff); return { value:t, unit:'in-lb', alt:`${(t/12).toFixed(1)} ft-lb · ${(t*0.113).toFixed(2)} N·m` }; }},
+    calc:({PSI,Disp,Mech_Eff})=>{ const t=(PSI*Disp)/(6.28*Mech_Eff); return { value:t, unit:'in-lb', alt:`${R2((t/12))} ft-lb · ${R2((t*0.112984829))} N·m` }; }},
   { id:'pump_drive_hp', cat:'pump', title:'Pump Drive HP', formula:'HP = (PSI × GPM) ÷ (1714 × Eff)',
     description:"HP to drive pump.",
     inputs:[
-      { id:'PSI', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'GPM', label:'Flow', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:0.2642}] },
-      { id:'Eff', label:'Overall eff (0-1)', unit:'', default:0.85 },
+      { id:'PSI', label:'Pressure', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'GPM', label:'Flow', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:1/3.785411784}] },
+      { id:'Eff', label:'Overall eff (0.85 or 85%)', eff:true, unit:'', default:0.85 },
     ],
-    calc:({PSI,GPM,Eff})=>{ const hp=(PSI*GPM)/(1714*Eff); return { value:hp, unit:'HP', alt:`${(hp*0.7457).toFixed(2)} kW · +15%: ${(hp*1.15).toFixed(1)} HP` }; }},
+    calc:({PSI,GPM,Eff})=>{ const hp=(PSI*GPM)/(1714*Eff); return { value:hp, unit:'HP', alt:`${R2((hp*0.745699872))} kW · +15%: ${R2((hp*1.15))} HP` }; }},
 
   // MOTORS
   { id:'motor_torque', cat:'motor', title:'Motor Output Torque', formula:'T = (PSI × Disp) ÷ 6.28 × Mech_Eff',
     description:"Output torque from hydraulic motor.",
     inputs:[
-      { id:'PSI', label:'Differential P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'Disp', label:'Motor displacement', unit:'in³/rev', units:[{name:'in³/rev',factor:1},{name:'cc/rev',factor:0.0610}] },
-      { id:'Mech_Eff', label:'Mech eff (0-1)', unit:'', default:0.92 },
+      { id:'PSI', label:'Differential P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'Disp', label:'Motor displacement', unit:'in³/rev', units:[{name:'in³/rev',factor:1},{name:'cc/rev',factor:1/16.387064}] },
+      { id:'Mech_Eff', label:'Mech eff (0.85 or 85%)', eff:true, unit:'', default:0.92 },
     ],
-    calc:({PSI,Disp,Mech_Eff})=>{ const t=((PSI*Disp)/6.28)*Mech_Eff; return { value:t, unit:'in-lb', alt:`${(t/12).toFixed(1)} ft-lb · ${(t*0.113).toFixed(2)} N·m` }; }},
+    calc:({PSI,Disp,Mech_Eff})=>{ const t=((PSI*Disp)/6.28)*Mech_Eff; return { value:t, unit:'in-lb', alt:`${R2((t/12))} ft-lb · ${R2((t*0.112984829))} N·m` }; }},
   { id:'motor_speed', cat:'motor', title:'Motor Output Speed', formula:'RPM = (GPM × 231) ÷ Disp',
     description:"Motor speed at given flow.",
     inputs:[
-      { id:'GPM', label:'Inlet flow', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:0.2642}] },
-      { id:'Disp', label:'Displacement', unit:'in³/rev', units:[{name:'in³/rev',factor:1},{name:'cc/rev',factor:0.0610}] },
-      { id:'Vol_Eff', label:'Vol eff (0-1)', unit:'', default:0.95 },
+      { id:'GPM', label:'Inlet flow', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:1/3.785411784}] },
+      { id:'Disp', label:'Displacement', unit:'in³/rev', units:[{name:'in³/rev',factor:1},{name:'cc/rev',factor:1/16.387064}] },
+      { id:'Vol_Eff', label:'Vol eff (0.85 or 85%)', eff:true, unit:'', default:0.95 },
     ],
-    calc:({GPM,Disp,Vol_Eff})=>{ const th=(GPM*231)/Disp; const rpm=th*Vol_Eff; return { value:rpm, unit:'RPM', alt:`Theoretical: ${th.toFixed(0)} RPM` }; }},
+    calc:({GPM,Disp,Vol_Eff})=>{ const th=(GPM*231)/Disp; const rpm=th*Vol_Eff; return { value:rpm, unit:'RPM', alt:`Theoretical: ${R2(th)} RPM` }; }},
   { id:'motor_hp_out', cat:'motor', title:'Motor Output HP', formula:'HP = (T × RPM) ÷ 63,025',
     description:"Mechanical HP output.",
     inputs:[
       { id:'T', label:'Output torque', unit:'in-lb', units:[{name:'in-lb',factor:1},{name:'ft-lb',factor:12},{name:'N·m',factor:8.851}] },
       { id:'RPM', label:'Output speed', unit:'RPM' },
     ],
-    calc:({T,RPM})=>{ const hp=(T*RPM)/63025; return { value:hp, unit:'HP', alt:`${(hp*0.7457).toFixed(2)} kW` }; }},
+    calc:({T,RPM})=>{ const hp=(T*RPM)/63025; return { value:hp, unit:'HP', alt:`${R2((hp*0.745699872))} kW` }; }},
 
   // HST
   { id:'hst_motor_speed', cat:'hst', title:'HST Motor Speed', formula:'RPM = (GPM_P × 231) ÷ Disp_M',
     description:"Output speed in closed-circuit HST.",
     inputs:[
-      { id:'GPM_P', label:'Pump output flow', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:0.2642}] },
-      { id:'Disp_M', label:'Motor displacement', unit:'in³/rev', units:[{name:'in³/rev',factor:1},{name:'cc/rev',factor:0.0610}] },
+      { id:'GPM_P', label:'Pump output flow', unit:'GPM', units:[{name:'GPM',factor:1},{name:'LPM',factor:1/3.785411784}] },
+      { id:'Disp_M', label:'Motor displacement', unit:'in³/rev', units:[{name:'in³/rev',factor:1},{name:'cc/rev',factor:1/16.387064}] },
     ],
     calc:({GPM_P,Disp_M})=>({ value:(GPM_P*231)/Disp_M, unit:'RPM' })},
   { id:'hst_motor_torque', cat:'hst', title:'HST Motor Torque', formula:'T = (ΔP × Disp_M) ÷ 6.28',
     description:"ΔP is high minus low side of loop, NOT gauge.",
     inputs:[
-      { id:'DP', label:'Differential P (Hi-Lo)', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'Disp_M', label:'Motor displacement', unit:'in³/rev', units:[{name:'in³/rev',factor:1},{name:'cc/rev',factor:0.0610}] },
+      { id:'DP', label:'Differential P (Hi-Lo)', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'Disp_M', label:'Motor displacement', unit:'in³/rev', units:[{name:'in³/rev',factor:1},{name:'cc/rev',factor:1/16.387064}] },
     ],
-    calc:({DP,Disp_M})=>{ const t=(DP*Disp_M)/6.28; return { value:t, unit:'in-lb', alt:`${(t/12).toFixed(1)} ft-lb` }; }},
+    calc:({DP,Disp_M})=>{ const t=(DP*Disp_M)/6.28; return { value:t, unit:'in-lb', alt:`${R2((t/12))} ft-lb` }; }},
   { id:'hst_overall_eff', cat:'hst', title:'HST Overall Efficiency', formula:'Eff = Ev_P × Em_P × Ev_M × Em_M',
     description:"Product of pump and motor efficiencies. Typical: 80–85%.",
     inputs:[
-      { id:'EvP', label:'Pump vol eff', unit:'', default:0.94 },
-      { id:'EmP', label:'Pump mech eff', unit:'', default:0.92 },
-      { id:'EvM', label:'Motor vol eff', unit:'', default:0.95 },
-      { id:'EmM', label:'Motor mech eff', unit:'', default:0.93 },
+      { id:'EvP', label:'Pump vol eff (0.92 or 92%)', eff:true, unit:'', default:0.94 },
+      { id:'EmP', label:'Pump mech eff (0.92 or 92%)', eff:true, unit:'', default:0.92 },
+      { id:'EvM', label:'Motor vol eff (0.92 or 92%)', eff:true, unit:'', default:0.95 },
+      { id:'EmM', label:'Motor mech eff (0.92 or 92%)', eff:true, unit:'', default:0.93 },
     ],
-    calc:({EvP,EmP,EvM,EmM})=>{ const e=EvP*EmP*EvM*EmM; return { value:e*100, unit:'%', alt:`Heat out: ${((1-e)*100).toFixed(1)}%` }; }},
+    calc:({EvP,EmP,EvM,EmM})=>{ const e=EvP*EmP*EvM*EmM; return { value:e*100, unit:'%', alt:`Heat out: ${R2(((1-e)*100))}%` }; }},
 
   // PRESSURE
   { id:'cbv_setting', cat:'pressure', title:'Counterbalance Setting', formula:'CBV = Load P × 1.3',
     description:"Set ~30% above max load-induced pressure.",
     inputs:[
-      { id:'P_load', label:'Max load P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
+      { id:'P_load', label:'Max load P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
     ],
-    calc:({P_load})=>{ const c=P_load*1.3; return { value:c, unit:'PSI', alt:`Min safe: ${(P_load*1.15).toFixed(0)} PSI · ${(c*0.0689).toFixed(0)} bar` }; }},
+    calc:({P_load})=>{ const c=P_load*1.3; return { value:c, unit:'PSI', alt:`Min safe: ${R2((P_load*1.15))} PSI · ${R2((c/14.503774))} bar` }; }},
   { id:'intensification', cat:'pressure', title:'Pressure Intensification', formula:'P_rod = P_cap × Ratio',
     description:"Rod-side P when cap pressurized, rod blocked. DANGER.",
     inputs:[
-      { id:'P_cap', label:'Cap-side P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
-      { id:'D_rod', label:'Rod diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
+      { id:'P_cap', label:'Cap-side P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'D_bore', label:'Bore diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
+      { id:'D_rod', label:'Rod diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
     ],
     calc:({P_cap,D_bore,D_rod})=>{
       const r=(D_bore*D_bore)/(D_rod*D_rod); const p=P_cap*r;
-      return { value:p, unit:'PSI', alt:`Ratio ${r.toFixed(2)}:1 · ${(p*0.0689).toFixed(0)} bar` };
+      return { value:p, unit:'PSI', alt:`Ratio ${R2(r)}:1 · ${R2((p/14.503774))} bar` };
     }},
 
   // FLOW
@@ -996,42 +1004,45 @@ const FORMULAS = [
     description:"<2000 laminar (efficient). >4000 turbulent (heat).",
     inputs:[
       { id:'V', label:'Velocity', unit:'ft/sec', units:[{name:'ft/sec',factor:1},{name:'m/sec',factor:1/0.3048}] },
-      { id:'D', label:'Inside diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:0.0394}] },
+      { id:'D', label:'Inside diameter', unit:'in', units:[{name:'in',factor:1},{name:'mm',factor:1/25.4}] },
       { id:'visc', label:'Kinematic visc', unit:'cSt', default:32 },
     ],
     calc:({V,D,visc})=>{ const Re=(V*D*7740)/visc; const r=Re<2000?'✓ Laminar':Re<4000?'⚠ Transitional':'✗ Turbulent'; return { value:Re, unit:'', alt:r }; }},
-  { id:'orifice_flow', cat:'flow', title:'Orifice Flow', formula:'Q = 23.4 × Cd × A × √ΔP',
-    description:"Sharp-edge orifice. Cd ≈ 0.611.",
+  { id:'orifice_flow', cat:'flow', title:'Orifice Flow', formula:'Q = 38.0 × Cd × A × √(ΔP ÷ SG)',
+    description:"Sharp-edge orifice, Cd ≈ 0.61. 38.0 is the unit constant (GPM, in², PSI) with Cd kept separate. Shop sheets that use 23.5 × A × √ΔP have Cd ≈ 0.6 and oil SG 0.9 already built in, so don't multiply by Cd again.",
+    extra:['38.0 comes from Bernoulli: Q = Cd × A × √(2ΔP ÷ ρ), converted to GPM, in² and PSI for water (SG 1).','Sources: IndustrialMonitorDirect orifice flow (Q = Cd × A × 38.23 × √ΔP, water); Alberta orifice discharge table (q = 16.37 C d² √h, Imperial gal and ft of head, which works out to 38.0 in US units).','Cross-check: MaintenanceWorld / Double A Products 23.5 × A × √ΔP (Cd built in, SG 0.9); Hose & Fittings Q = (D ÷ 0.23)² × √ΔP (Cd 0.63, SG 1). Both land within a few percent of this formula.'],
     inputs:[
-      { id:'A', label:'Orifice area', unit:'in²', units:[{name:'in²',factor:1},{name:'cm²',factor:0.155}] },
-      { id:'DP', label:'Pressure drop', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'Cd', label:'Discharge coef', unit:'', default:0.611 },
+      { id:'A', label:'Orifice area', unit:'in²', units:[{name:'in²',factor:1},{name:'cm²',factor:1/6.4516}] },
+      { id:'DP', label:'Pressure drop', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'Cd', label:'Discharge coefficient', unit:'Cd', default:0.61 },
+      { id:'SG', label:'Fluid SG', unit:'SG', default:0.87 },
     ],
-    calc:({A,DP,Cd})=>{ const g=23.4*Cd*A*Math.sqrt(DP); return { value:g, unit:'GPM', alt:`${(g*3.785).toFixed(2)} LPM` }; }},
+    calc:({A,DP,Cd,SG})=>{ if(!(SG>0)) return {value:null}; const g=38.0*Cd*A*Math.sqrt(DP/SG); return { value:g, unit:'GPM', alt:`${R2(g*3.785411784)} LPM` }; }},
 
   // ACCUMULATORS
   { id:'accum_boyle', cat:'accum', title:'Accumulator — Isothermal', formula:'P₁V₁ = P₂V₂',
-    description:"Slow cycles (>1 min). Constant temp.",
+    description:"Slow cycles (>1 min). Constant temp. Enter gauge pressures; the math works in absolute (psia).",
     inputs:[
-      { id:'P1', label:'Pre-charge P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'V1', label:'Accumulator total', unit:'gal', units:[{name:'gal',factor:1},{name:'L',factor:0.2642}] },
-      { id:'P2', label:'Working P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
+      { id:'P1', label:'Pre-charge P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'V1', label:'Accumulator total', unit:'gal', units:[{name:'gal',factor:1},{name:'L',factor:1/3.785411784}] },
+      { id:'P2', label:'Working P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
     ],
-    calc:({P1,V1,P2})=>{ const V2=(P1*V1)/P2; const dV=V1-V2; return { value:dV, unit:'gal usable', alt:`Gas vol: ${V2.toFixed(3)} gal · ${(dV*3.785).toFixed(3)} L` }; }},
+    calc:({P1,V1,P2})=>{ if(!(P2>P1)) return {value:null}; const V2=V1*(P1+ATM_PSI)/(P2+ATM_PSI); const dV=V1-V2; return { value:dV, unit:'gal usable', alt:`Gas vol: ${R2(V2)} gal · ${R2(dV*3.785411784)} L · pressures converted to psia` }; }},
   { id:'accum_adiabatic', cat:'accum', title:'Accumulator — Adiabatic', formula:'P₁V₁ⁿ = P₂V₂ⁿ (n=1.4)',
-    description:"Fast cycles (<1 min). N₂ adiabatic.",
+    description:"Fast cycles (<1 min). N₂ adiabatic. Enter gauge pressures; the math works in absolute (psia).",
     inputs:[
-      { id:'P1', label:'Pre-charge P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
-      { id:'V1', label:'Total volume', unit:'gal', units:[{name:'gal',factor:1},{name:'L',factor:0.2642}] },
-      { id:'P2', label:'Working P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
+      { id:'P1', label:'Pre-charge P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
+      { id:'V1', label:'Total volume', unit:'gal', units:[{name:'gal',factor:1},{name:'L',factor:1/3.785411784}] },
+      { id:'P2', label:'Working P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
     ],
-    calc:({P1,V1,P2})=>{ const V2=V1*Math.pow(P1/P2,1/1.4); const dV=V1-V2; return { value:dV, unit:'gal usable', alt:`Gas vol: ${V2.toFixed(3)} gal · ${(dV*3.785).toFixed(3)} L` }; }},
-  { id:'accum_precharge', cat:'accum', title:'Recommended Pre-charge', formula:'P₀ = 0.6 × P_min',
-    description:"60–90% of min working P. N₂ only.",
+    calc:({P1,V1,P2})=>{ if(!(P2>P1)) return {value:null}; const V2=V1*Math.pow((P1+ATM_PSI)/(P2+ATM_PSI),1/1.4); const dV=V1-V2; return { value:dV, unit:'gal usable', alt:`Gas vol: ${R2(V2)} gal · ${R2(dV*3.785411784)} L · pressures converted to psia` }; }},
+  { id:'accum_precharge', cat:'accum', title:'Recommended Pre-charge', formula:'P₀ = 0.9 × P_min  (energy storage)',
+    description:"Energy storage: about 90% of the minimum working pressure (Parker: 90% under 1000 psi, or min P − 100 psi above). Shock or pulsation duty runs lower, about 60–65%. Dry nitrogen only. Check the accumulator maker's manual for your unit.",
+    extra:['Sources: HYDAC Accumulator Application Guide (energy storage P₀ = 0.9 × P₁; shock P₀ = 0.6 to 0.9 × median P); Parker Cylinder & Accumulator Division FAQ (90% of MSP under 1000 psi, MSP − 100 psi above; shock and pulsation 65% of MSP).'],
     inputs:[
-      { id:'P_min', label:'Min working P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.504}] },
+      { id:'P_min', label:'Min working P', unit:'PSI', units:[{name:'PSI',factor:1},{name:'bar',factor:14.503774}] },
     ],
-    calc:({P_min})=>({ value:0.6*P_min, unit:'PSI', alt:`Range: ${(0.6*P_min).toFixed(0)}–${(0.9*P_min).toFixed(0)} PSI · N₂ only` })},
+    calc:({P_min})=>{ const parker = P_min>=1000 ? P_min-100 : 0.9*P_min; return { value:0.9*P_min, unit:'PSI', alt:`Parker method: ${R2(parker)} PSI · Shock/pulsation: about ${R2(0.6*P_min)}–${R2(0.65*P_min)} PSI · N₂ only` }; }},
 
   // ELECTRICAL
   { id:'ohms_v', cat:'electrical', title:"Ohm's Law — Voltage", formula:'V = I × R', description:"Foundation of electrical analysis.",
@@ -1045,7 +1056,7 @@ const FORMULAS = [
       { id:'V', label:'Voltage', unit:'V' },
       { id:'R', label:'Resistance', unit:'Ω' },
     ],
-    calc:({V,R})=>{ const i=V/R; return { value:i, unit:'A', alt:`${(i*1000).toFixed(1)} mA` }; }},
+    calc:({V,R})=>{ const i=V/R; return { value:i, unit:'A', alt:`${R2((i*1000))} mA` }; }},
   { id:'ohms_r', cat:'electrical', title:"Ohm's Law — Resistance", formula:'R = V ÷ I', description:"Verify coil resistance.",
     inputs:[
       { id:'V', label:'Voltage', unit:'V' },
@@ -1057,7 +1068,7 @@ const FORMULAS = [
       { id:'V', label:'Voltage', unit:'V' },
       { id:'I', label:'Current', unit:'A', units:[{name:'A',factor:1},{name:'mA',factor:0.001}] },
     ],
-    calc:({V,I})=>{ const p=V*I; return { value:p, unit:'W', alt:`${(p/1000).toFixed(3)} kW` }; }},
+    calc:({V,I})=>{ const p=V*I; return { value:p, unit:'W', alt:`${R2((p/1000))} kW` }; }},
 
   // SERVO
   { id:'pwm_avg', cat:'servo', title:'PWM Average Voltage', formula:'V_avg = Duty × V_supply',
@@ -1074,7 +1085,7 @@ const FORMULAS = [
       { id:'V', label:'Supply V', unit:'V', default:12 },
       { id:'R', label:'Coil R', unit:'Ω', default:20 },
     ],
-    calc:({Duty,V,R})=>{ const i=((Duty/100)*V)/R; return { value:i*1000, unit:'mA', alt:`${i.toFixed(3)} A` }; }},
+    calc:({Duty,V,R})=>{ const i=((Duty/100)*V)/R; return { value:i*1000, unit:'mA', alt:`${R2(i)} A` }; }},
   { id:'servo_flow', cat:'servo', title:'Servo Valve Flow', formula:'Q = Kq × I × √(ΔP/ΔP_rated)',
     description:"Servo flow at operating point.",
     inputs:[
@@ -1083,12 +1094,12 @@ const FORMULAS = [
       { id:'DP', label:'Actual ΔP', unit:'PSI', default:1000 },
       { id:'DP_rated', label:'Rated ΔP', unit:'PSI', default:1000 },
     ],
-    calc:({Kq,I,DP,DP_rated})=>{ const q=Kq*I*Math.sqrt(DP/DP_rated); return { value:q, unit:'GPM', alt:`${(q*3.785).toFixed(2)} LPM` }; }},
+    calc:({Kq,I,DP,DP_rated})=>{ const q=Kq*I*Math.sqrt(DP/DP_rated); return { value:q, unit:'GPM', alt:`${R2((q*3.785411784))} LPM` }; }},
 
   // FLUID
   { id:'beta_eff', cat:'fluid', title:'Filter Efficiency from β', formula:'Eff% = (1 − 1/βₓ) × 100',
     description:"Beta to percent. β₁₀=75 → 98.7%.",
-    inputs:[{ id:'Beta', label:'Beta ratio', unit:'', default:75 }],
+    inputs:[{ id:'Beta', label:'Beta ratio', unit:'β', default:75, min:1 }],
     calc:({Beta})=>{ const e=(1-1/Beta)*100; const r=e>=99?'✓ High eff':e>=95?'Standard':'Coarse'; return { value:e, unit:'%', alt:r }; }},
   { id:'kinematic_visc', cat:'fluid', title:'Kinematic Viscosity', formula:'ν = μ ÷ ρ',
     description:"cSt = cP ÷ SG.",
@@ -1096,7 +1107,7 @@ const FORMULAS = [
       { id:'mu', label:'Dynamic visc (cP)', unit:'cP', default:30 },
       { id:'SG', label:'SG', unit:'', default:0.87 },
     ],
-    calc:({mu,SG})=>{ const c=mu/SG; return { value:c, unit:'cSt', alt:`${c.toFixed(1)} mm²/s` }; }},
+    calc:({mu,SG})=>{ const c=mu/SG; return { value:c, unit:'cSt', alt:`${R2(c)} mm²/s` }; }},
 ];
 
 /* Exact unit definitions (NIST SP 811 App. B; cross-checked: Wikipedia "Pound (force)", "Gallon", "Inch of mercury").
@@ -2504,10 +2515,10 @@ function renderDetail(){
       const u = hasUnits ? inp.units[ui].name : inp.unit;
       const v = f._values[inp.id] !== null && f._values[inp.id] !== undefined ? f._values[inp.id] : '';
       return `<div class="input-group">
-        <label>${inp.label} <span class="unit">(${u}${inp.optional ? ', optional' : ''})</span></label>
+        <label for="in-${inp.id}">${inp.label}${(u || inp.optional) ? ` <span class="unit">(${u}${u && inp.optional ? ', ' : ''}${inp.optional ? 'optional' : ''})</span>` : ''}</label>
         <div class="input-row">
-          <input type="number" inputmode="decimal" step="any" value="${v}" placeholder="${inp.optional ? 'Optional' : 'Enter ' + inp.label.toLowerCase()}" oninput="updateValue('${inp.id}', this.value)">
-          ${hasUnits ? `<button class="unit-toggle" onclick="toggleUnit('${inp.id}')">${u}</button>` : ''}
+          <input id="in-${inp.id}" type="number" inputmode="decimal" step="any" value="${v}" placeholder="${inp.optional ? 'Optional' : 'Enter ' + inp.label.toLowerCase()}" oninput="updateValue('${inp.id}', this.value)">
+          ${hasUnits ? `<button class="unit-toggle" onclick="toggleUnit('${inp.id}')" aria-label="Units: ${u}. Tap to change">${u}</button>` : ''}
         </div>
         ${inp.hint ? `<div style="font-size:11px; color:var(--muted); margin-top:4px;">${inp.hint}</div>` : ''}
       </div>`;
@@ -2562,9 +2573,18 @@ function computeResult(){
   if (!f || !f.inputs) return;
   const args = {};
   let valid = true;
+  const notes = []; let bad = '';
+  const elec = String(f.cat||'').startsWith('e_');
   f.inputs.forEach(inp=>{
-    const v = f._values[inp.id];
+    let v = f._values[inp.id];
     if (v === null || v === undefined || isNaN(v)){ if (inp.optional){ args[inp.id] = null; return; } valid = false; return; }
+    if (!elec && !bad){
+      if (inp.eff){
+        if (v > 1 && v <= 100){ notes.push(inp.label.replace(/ \(.*\)$/,'')+' read as '+v+'%'); v = v/100; }
+        else if (!(v > 0) || v > 100) bad = inp.label.replace(/ \(.*\)$/,'')+' must be between 0 and 1, or 1 to 100%';
+      } else if (v < 0 && !inp.allowNeg) bad = inp.label+' can\'t be negative';
+      else if (inp.min !== undefined && v < inp.min) bad = inp.label+' must be '+inp.min+' or more';
+    }
     if (inp.units && inp.units.length > 1){
       args[inp.id] = v * inp.units[f._unitChoices[inp.id] || 0].factor;
     } else {
@@ -2573,6 +2593,11 @@ function computeResult(){
   });
   const area = document.getElementById('result-area');
   if (!area) return;
+  if (valid && bad){
+    hideSticky();
+    area.innerHTML = '<div class="result-block"><div class="result-label">Result</div><div class="result-empty">'+bad+'</div></div>';
+    return;
+  }
   if (!valid){
     hideSticky();
     area.innerHTML = '<div class="result-block"><div class="result-label">Result</div><div class="result-empty">Enter all values</div></div>';
@@ -2586,6 +2611,7 @@ function computeResult(){
       <div class="result-label">Result</div>
       <div class="result-value">${r.display !== undefined ? r.display : formatNum(r.value)}<span class="result-unit">${r.unit}</span></div>
       ${r.alt ? `<div class="result-alt">${r.alt}</div>` : ''}
+      ${notes.length ? `<div class="result-alt" style="opacity:.85">${notes.join(' · ')}</div>` : ''}
     </div>`;
   } catch(e){
     hideSticky();
@@ -2594,14 +2620,9 @@ function computeResult(){
 }
 
 function formatNum(n){
-  if (n === 0) return '0';
-  const a = Math.abs(n);
-  if (a >= 1e6) return n.toExponential(3);
-  if (a >= 100) return n.toFixed(0);
-  if (a >= 10) return n.toFixed(1);
-  if (a >= 1) return n.toFixed(2);
-  if (a >= 0.01) return n.toFixed(3);
-  return n.toExponential(2);
+  /* Two decimals everywhere, standard rounding (Dustin 2026-12-13). Under 0.01: 4 significant figures. */
+  if (n === 0) return '0.00';
+  return R2(n);
 }
 
 let activeConv = null;   // null = converter menu; a number = that converter's page
@@ -5471,10 +5492,11 @@ const HELP_SECTIONS = [
     color: '#00263E',
     content: `The Steel River Fluid Power Toolkit is a self-contained hydraulic reference and calculation tool that runs in any web browser — on your phone, tablet, or laptop — with no internet connection required after the file is downloaded. Everything is embedded in a single HTML file: all formulas, data, PDF references, and logic. Nothing is stored on a server. Nothing requires an account.`,
     bullets: [
-      'Open it by double-clicking the HTML file, or drag it into any browser window',
-      'On iPhone/iPad: open in Safari → Share → Add to Home Screen to use it like an app',
-      'Completely offline after download — no connection needed in the field',
-      'All PDFs, formulas, and reference data are embedded in the file itself',
+      'Open the link once with a signal. After that it works with no connection.',
+      'iPhone/iPad: open the link in Safari → Share → Add to Home Screen.',
+      'Android: open the link in Chrome → menu (⋮) → Install app or Add to Home screen.',
+      'When a new version is posted, a banner offers a one-tap update.',
+      'All PDFs, formulas, and reference data are built into the app.',
     ]
   },
   {
@@ -5597,6 +5619,7 @@ const HELP_SECTIONS = [
       'Scenarios are stored in your browser\'s local storage — same browser and device required',
       'Private/incognito browsing mode does NOT save local storage — scenarios will not persist',
       'Scenarios do not sync between devices or browsers',
+      'iPhone: add the app to your Home Screen. In a plain Safari tab, iOS can clear saved scenarios after about 7 days without opening it. The Home Screen app and Safari keep separate saves.',
     ]
   },
   {
@@ -5632,6 +5655,13 @@ const HELP_SECTIONS = [
       'Pump cards are reference, not gospel — verify EDC specs and pressure settings against the OEM service manual for your specific serial number range.',
       'Save scenarios for machines you work on repeatedly — reload them in seconds and have baseline values ready to compare against live readings.',
     ]
+  },
+  {
+    id: 'safety',
+    title: 'Safety and Terms of Use',
+    icon: '⚠',
+    color: '#C04A1A',
+    get content(){ return (typeof TERMS_HTML!=='undefined' ? TERMS_HTML : ''); },
   },
   {
     id: 'formulas_list',
@@ -5698,6 +5728,8 @@ function renderHelp(){
           <div style="font-size:12px;color:var(--text);line-height:1.55;">${sub.body}</div>
         </div>`).join('');
 
+      if(s.formula_groups) s.formula_groups = CATEGORIES.filter(c=>c.id!=='all').map(c=>({ cat:c.name,
+        items: FORMULAS.filter(x=>(c.cats||[c.id]).includes(x.cat)).map(x=>x.title+(x.formula?' — '+x.formula:'')) })).filter(g=>g.items.length);
       if(s.formula_groups) body += s.formula_groups.map(g=>`
         <div style="margin-bottom:10px;">
           <div style="background:var(--navy);color:#fff;padding:3px 10px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:1px;display:inline-block;margin-bottom:5px;">${g.cat}</div>
@@ -5712,7 +5744,7 @@ function renderHelp(){
         ${body}
       </div>`;
     }).join('')}
-    <div style="text-align:center;padding:16px 0 4px;font-size:10px;color:var(--muted);font-family:var(--font-mono);">Steel River Fluid Power Toolkit · Built for hydraulic technicians and instructors</div>
+    <div style="text-align:center;padding:16px 0 4px;font-size:10px;color:var(--muted);font-family:var(--font-mono);">Steel River Fluid Power Toolkit · Built for hydraulic technicians and instructors<br>Version ${typeof APP_VERSION!=='undefined'?APP_VERSION:''}</div>
   `;
 }
 
@@ -5724,11 +5756,37 @@ function renderHelp(){
 /* ===== Steel River Toolkit landing page =====
    Everything people see on the landing page is set here. Change names, text,
    status ('live' or 'soon') or partner logos in this block only. */
+const APP_VERSION = '2026.12.13-0205';
+/* DRAFT terms (2026-12-13): needs owner/legal review before release. make_amt.py swaps TERMS_OWNER. */
+const TERMS_OWNER = 'Steel River Foundry and Applied Motion Technologies are';
+const TERMS_HTML = '<p><strong>Training and reference aid.</strong> This toolkit is for training and general reference. Results are estimates based on the values you enter, published formulas and rules of thumb. They are not a substitute for manufacturer data, an engineered design, your site\'s procedures, or the judgment of a qualified person.</p>'
+ + '<p><strong>Safety first.</strong> Before any work, follow lockout/tagout (OSHA 29 CFR 1910.147) and NFPA 70E. Release or block stored energy: system pressure, accumulators, suspended or raised loads, springs and capacitors. Verify with the right test equipment.</p>'
+ + '<p><strong>No warranty.</strong> The toolkit is provided free, as is, without warranty of any kind. ' + TERMS_OWNER + ' not liable for any loss, damage or injury from its use. Product names and logos belong to their owners.</p>';
+/* Dustin 2026-12-13: show the terms once, on first open, with an "I understand" button. Later: Terms of use link. */
+function termsKey(){ return 'terms_ok_v1_' + (typeof BRAND!=='undefined' ? BRAND.name : 'app'); }
+function termsAccept(){ try{ localStorage.setItem(termsKey(), '1'); }catch(e){} const ov = document.getElementById('terms-ov'); if(ov) ov.remove(); }
+window.addEventListener('load', ()=>{ let seen = false; try{ seen = !!localStorage.getItem(termsKey()); }catch(e){} if(!seen) showTerms(true); });
+function showTerms(first){
+  let ov = document.getElementById('terms-ov');
+  if(ov && !!first !== (ov.dataset.first==='1')){ ov.remove(); ov = null; }
+  if(!ov){ ov = document.createElement('div'); ov.id = 'terms-ov'; ov.dataset.first = first ? '1' : '';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,20,35,.6);z-index:100001;display:flex;align-items:flex-end;justify-content:center';
+    ov.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Terms of use" style="position:relative;background:#fff;color:#1A1F2E;width:100%;max-width:480px;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:85vh;overflow:auto;font-size:14px;line-height:1.55">'
+      + (first ? '' : '<button onclick="document.getElementById(\'terms-ov\').style.display=\'none\'" aria-label="Close" style="position:absolute;top:10px;right:10px;width:40px;height:40px;border:0;border-radius:50%;background:#F2F4F7;font-size:16px;cursor:pointer">✕</button>')
+      + '<div style="font-size:18px;font-weight:800;margin:0 44px 10px 0">' + (first ? 'Before you start' : 'Terms of use') + '</div>' + TERMS_HTML.replace(/<p>/g,'<p style="margin-bottom:10px">')
+      + (first ? '<button onclick="termsAccept()" style="display:block;width:100%;min-height:48px;margin:6px 0 8px;border:0;border-radius:10px;background:var(--brand,#00263E);color:#fff;font-size:16px;font-weight:800;cursor:pointer">I understand</button>' : '')
+      + '<p style="font-size:12px;color:#4D606B">Version ' + APP_VERSION + '</p></div>';
+    if(!first) ov.addEventListener('click', e=>{ if(e.target===ov) ov.style.display='none'; });
+  }
+  const host = document.body.classList.contains('landing-on') ? document.getElementById('landing') : document.body;
+  if(ov.parentNode !== host) host.appendChild(ov);
+  ov.style.display = 'flex';
+}
 const BRAND = {
   name: 'Steel River Toolkit',
   tagline: 'Field reference tools for technicians',
   prompt: 'Choose your branch',
-  footer: 'Reference aid only. Always verify against manufacturer data and your site procedures.'
+  footer: '<a href="#" onclick="showTerms();return false;" style="color:inherit;text-decoration:underline">Terms of use</a> · Version '+APP_VERSION
 };
 const BRANCHES = [
   { id:'fluidpower', name:'Fluid Power', desc:'Hydraulic calculators, diagnostics, pumps, symbols and reference.', status:'live',
@@ -7095,6 +7153,9 @@ function srContactClose(){ const ov = document.getElementById('sr-contact'); if(
   .hdr-contact-btn { flex:none; background:transparent; color:#fff; border:1.5px solid rgba(255,255,255,.35); border-radius:50%; width:40px; height:40px; padding:0; font-size:18px; line-height:1; cursor:pointer; }
   .ld-contact { display:block; margin:18px auto 0; background:var(--brand-red); color:#fff; border:0; border-radius:10px; padding:13px 22px; font-size:15px; font-weight:800; cursor:pointer; }
   header .brand-logo { cursor:pointer; }
+  .brand-link { display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer; flex:none; padding:2px 0; }
+  .brand-cta { font-size:11px; font-weight:700; letter-spacing:.4px; color:#fff; opacity:.9; text-decoration:underline; text-underline-offset:2px; line-height:1; }
+  .brand-link:focus-visible { outline:2px solid #fff; outline-offset:3px; border-radius:4px; }
   #sr-contact { position:fixed; inset:0; background:rgba(0,20,35,.6); z-index:100000; display:none; align-items:flex-end; justify-content:center; }
   .src-sheet { position:relative; background:var(--surface,#fff); width:100%; max-width:480px; border-radius:16px 16px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom)); max-height:90vh; overflow:auto; }
   .src-x { position:absolute; top:10px; right:10px; width:36px; height:36px; border:0; border-radius:50%; background:var(--bg,#F2F4F7); font-size:16px; cursor:pointer; }
@@ -7113,7 +7174,15 @@ function srContactClose(){ const ov = document.getElementById('sr-contact'); if(
     if(foot && !document.querySelector('#landing .ld-contact')){ const c = document.createElement('button'); c.className = 'ld-contact'; c.type = 'button'; c.innerHTML = '&#9742; Contact Steel River'; c.onclick = srContactOpen; foot.insertAdjacentElement('beforebegin', c); } }
   if(typeof renderLanding === 'function'){ const rl = renderLanding; renderLanding = function(){ const r = rl.apply(this, arguments); srLdBtn(); return r; }; }
   srLdBtn(); document.addEventListener('DOMContentLoaded', srLdBtn); window.addEventListener('load', srLdBtn);
-  const lg = document.querySelector('header .brand-logo'); if(lg) lg.addEventListener('click', srContactOpen);
+  const lg = document.querySelector('header .brand-logo');
+  if(lg){ /* Dustin 2026-12-13: a "Contact us" line under the logo so people know it's a link */
+    const w = document.createElement('div'); w.className = 'brand-link'; w.setAttribute('role','button'); w.tabIndex = 0;
+    w.setAttribute('aria-label','Contact Steel River Foundry');
+    lg.parentNode.insertBefore(w, lg); w.appendChild(lg);
+    const cap = document.createElement('span'); cap.className = 'brand-cta'; cap.textContent = 'Contact us'; w.appendChild(cap);
+    w.addEventListener('click', srContactOpen);
+    w.addEventListener('keydown', e=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); srContactOpen(); } });
+  }
 })();
 /* ===== Industrial Electric: Ref/Help tab (Quick Ref, Rules of Thumb, User Guide) =====
    Same tab and renderers as Fluid Power; setBranch swaps the content. Every item reuses
@@ -7197,7 +7266,7 @@ const EL_HELP = [
   { id:'el-tips', title:'Tips', icon:'✔', color:'#2A6F4D',
     bullets:['Search at the top finds any AC or DC formula','Tap ★ Save on a calculator to keep a machine\'s numbers','Wire sizes: enter 1/0 as 0, 2/0 as −1, 3/0 as −2, 4/0 as −3','Results use standard rounding; the math carries full precision'] },
   { id:'el-safety', title:'Safety', icon:'⚠', color:'#C04A1A',
-    content:'This is a reference aid. Follow your site\'s lockout/tagout and NFPA 70E procedures, and verify against manufacturer data.' },
+    get content(){ return (typeof TERMS_HTML!=='undefined' ? TERMS_HTML : 'This is a reference aid. Follow your site\'s lockout/tagout and NFPA 70E procedures, and verify against manufacturer data.'); } },
 ];
 (function(){
   const HYD = { R: REFERENCE.slice(), U: RULES.slice(), H: HELP_SECTIONS.slice() };
@@ -7262,6 +7331,19 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     }).catch(()=>{});
   });
 }
+</script>
+<script>
+/* Accessibility (2026-12-13): elements that open on tap but aren't buttons get a button role and Enter/Space. */
+(function(){
+  function fix(root){ (root.querySelectorAll ? root : document).querySelectorAll('[onclick]:not(button):not(a):not(input):not(select)').forEach(el=>{
+    if(el.dataset.kb) return; el.dataset.kb = '1';
+    if(!el.hasAttribute('role')) el.setAttribute('role','button');
+    if(!el.hasAttribute('tabindex')) el.tabIndex = 0; }); }
+  document.addEventListener('keydown', e=>{ const t = e.target;
+    if((e.key==='Enter' || e.key===' ') && t && t.dataset && t.dataset.kb && t.getAttribute('onclick')){ e.preventDefault(); t.click(); } });
+  new MutationObserver(()=>fix(document)).observe(document.documentElement, {childList:true, subtree:true});
+  fix(document);
+})();
 </script>
 </body>
 </html>
