@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' data: blob:; object-src 'self' data: blob:; frame-src 'self' data: blob:; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#00263E">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -3418,8 +3419,8 @@ function renderScenarios(){
     ? '<div class="empty"><div class="empty-icon">★</div>No saved scenarios yet.<br><br><small>Open any calculator, fill in values, and tap <strong>★ Save</strong> to save a machine config.</small></div>'
     : _sc.map(({s, idx})=>`<div class="scenario-card" onclick="loadScenario(${idx})">
         <div class="scenario-info">
-          <div class="scenario-name">${s.name}</div>
-          <div class="scenario-meta">${s.formulaTitle} · ${new Date(s.saved).toLocaleDateString()}</div>
+          <div class="scenario-name">${escHtml(s.name)}</div>
+          <div class="scenario-meta">${escHtml(s.formulaTitle)} · ${new Date(s.saved).toLocaleDateString()}</div>
         </div>
         <button class="scenario-delete" onclick="event.stopPropagation(); deleteScenario(${idx})">Delete</button>
       </div>`).join('');
@@ -3471,6 +3472,7 @@ function loadScenario(idx){
   window.scrollTo(0,0);
 }
 
+function escHtml(v){ return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function deleteScenario(idx){
   if (!confirm(`Delete "${scenarios[idx].name}"?`)) return;
   scenarios.splice(idx, 1);
